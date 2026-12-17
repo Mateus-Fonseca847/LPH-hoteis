@@ -98,9 +98,6 @@ function getReservationEmailInput(reservation: Awaited<ReturnType<typeof getRese
     guestEmail: reservation.guestEmail,
     guestPhone: reservation.guestPhone,
     guestDocument: reservation.guestDocument ?? undefined,
-    paymentObservation1: reservation.paymentObservation1,
-    paymentObservation2: reservation.paymentObservation2,
-    paymentObservation3: reservation.paymentObservation3,
     checkIn: reservation.checkIn,
     checkOut: reservation.checkOut,
     adults: reservation.adults,
@@ -109,8 +106,6 @@ function getReservationEmailInput(reservation: Awaited<ReturnType<typeof getRese
     nightlyPriceCents: reservation.nightlyPriceCents,
     totalPriceCents: reservation.totalPriceCents,
     reservationId: reservation.id,
-    paymentMethod: reservation.paymentMethod,
-    paymentCardBrand: reservation.paymentCardBrand,
   };
 }
 

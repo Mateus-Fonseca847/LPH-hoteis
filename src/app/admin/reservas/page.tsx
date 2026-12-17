@@ -92,7 +92,7 @@ function formatProvider(provider: PaymentProvider | null) {
 
 function formatPaymentMethod(method: string | null) {
   if (!method) {
-    return "Não informado";
+    return "Combinado com o hotel";
   }
 
   const labels: Record<string, string> = {
@@ -102,24 +102,6 @@ function formatPaymentMethod(method: string | null) {
   };
 
   return labels[method] ?? method.replaceAll("_", " ");
-}
-
-function formatPaymentCardBrand(brand: string | null) {
-  if (!brand) {
-    return "Não informada";
-  }
-
-  const labels: Record<string, string> = {
-    american_express: "American Express",
-    diners_club: "Diners Club",
-    elo: "Elo",
-    hipercard: "Hipercard",
-    mastercard: "Mastercard",
-    outra: "Outra",
-    visa: "Visa",
-  };
-
-  return labels[brand] ?? brand.replaceAll("_", " ");
 }
 
 function buildPageHref(
@@ -392,7 +374,7 @@ export default async function AdminReservationsPage({ searchParams }: AdminReser
                   <th scope="col">Valor</th>
                   <th scope="col">Reserva</th>
                   <th scope="col">Pagamento</th>
-                  <th scope="col">Cartão</th>
+                  <th scope="col">Método</th>
                   <th scope="col">Provedor</th>
                   <th scope="col">Criada em</th>
                   <th scope="col">Detalhe</th>
@@ -426,10 +408,7 @@ export default async function AdminReservationsPage({ searchParams }: AdminReser
                         )?.label ?? reservation.paymentStatus}
                       </span>
                     </td>
-                    <td>
-                      {formatPaymentMethod(reservation.paymentMethod)} /{" "}
-                      {formatPaymentCardBrand(reservation.paymentCardBrand)}
-                    </td>
+                    <td>{formatPaymentMethod(reservation.paymentMethod)}</td>
                     <td>{formatProvider(reservation.paymentProvider)}</td>
                     <td>{formatDateTime(reservation.createdAt)}</td>
                     <td>
