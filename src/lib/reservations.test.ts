@@ -27,12 +27,34 @@ const input = {
   nightlyPriceCents: 35000,
   totalPriceCents: 70000,
   reservationId: "reservation-1",
+};
+
+const TEST_CARD_NUMBER = "4111 1111 1111 1111";
+
+// Reserva antiga com dados de cartão ainda gravados no banco (até o D01b). Mesmo que
+// algum chamador repasse esses campos, eles não podem chegar ao e-mail.
+const legacyInputWithCardData = {
+  ...input,
   paymentMethod: "credit_card",
   paymentCardBrand: "visa",
-  paymentObservation1: "1234 5678 9012 3456",
+  paymentObservation1: TEST_CARD_NUMBER,
   paymentObservation2: "12/30",
   paymentObservation3: "123",
 };
+
+function getSentEmail() {
+  const [email] = vi.mocked(sendTransactionalEmail).mock.calls[0];
+
+  return email;
+}
+
+function expectNoCardData(content: string) {
+  expect(content).not.toMatch(/(?:\d[ -]?){13,19}/);
+  expect(content).not.toMatch(/cvv/i);
+  expect(content).not.toMatch(/validade/i);
+  expect(content).not.toContain(TEST_CARD_NUMBER);
+  expect(content).not.toContain(TEST_CARD_NUMBER.replaceAll(" ", ""));
+}
 
 describe("sendHotelReservationEmail", () => {
   beforeEach(() => {
@@ -46,10 +68,20 @@ describe("sendHotelReservationEmail", () => {
       expect.objectContaining({
         to: "reservas@hotel.test",
         subject: expect.stringContaining("Hotel LPH"),
-        text: expect.stringContaining("Observações sobre pagamento"),
-        html: expect.stringContaining("Visa"),
+        text: expect.stringContaining("O pagamento deve ser combinado diretamente com o hóspede."),
+        html: expect.stringContaining("O site não coleta dados de cartão."),
       })
     );
+  });
+
+  it("não inclui dados de cartão no e-mail do hotel, nem de reservas antigas", async () => {
+    await sendHotelReservationEmail(legacyInputWithCardData);
+
+    const email = getSentEmail();
+
+    expectNoCardData(email.text);
+    expectNoCardData(email.html);
+    expect(email.html).not.toContain("Visa");
   });
 
   it("não envia a reserva quando o hotel não tem e-mail válido", async () => {
@@ -69,42 +101,27 @@ describe("sendGuestReservationEmail", () => {
     vi.mocked(sendTransactionalEmail).mockReset();
   });
 
-  it("envia paymentObservation1, 2 e 3 no e-mail de confirmação do cliente", async () => {
+  it("diz ao hóspede que o pagamento será combinado com o hotel", async () => {
     await sendGuestReservationEmail(input);
 
     expect(sendTransactionalEmail).toHaveBeenCalledWith(
       expect.objectContaining({
         to: "maria@example.test",
-        text: expect.stringContaining("Número do cartão: 1234 5678 9012 3456"),
-        html: expect.stringContaining("CVV"),
-      })
-    );
-    expect(sendTransactionalEmail).toHaveBeenCalledWith(
-      expect.objectContaining({
-        text: expect.stringContaining("Data de validade: 12/30"),
-        html: expect.stringContaining("123"),
+        text: expect.stringContaining(
+          "O pagamento será combinado diretamente com o hotel, que entrará em contato com você."
+        ),
+        html: expect.stringContaining("Nunca enviaremos pedido de dados de cartão por e-mail."),
       })
     );
   });
 
-  it("renderiza paymentObservation1, 2 e 3 mesmo quando não foram informadas", async () => {
-    await sendGuestReservationEmail({
-      ...input,
-      paymentObservation1: "",
-      paymentObservation2: "",
-      paymentObservation3: "",
-    });
+  it("não inclui dados de cartão no e-mail do hóspede, nem de reservas antigas", async () => {
+    await sendGuestReservationEmail(legacyInputWithCardData);
 
-    expect(sendTransactionalEmail).toHaveBeenCalledWith(
-      expect.objectContaining({
-        text: expect.stringContaining("Número do cartão: Não informada"),
-        html: expect.stringContaining("Data de validade"),
-      })
-    );
-    expect(sendTransactionalEmail).toHaveBeenCalledWith(
-      expect.objectContaining({
-        html: expect.stringContaining("CVV"),
-      })
-    );
+    const email = getSentEmail();
+
+    expectNoCardData(email.text);
+    expectNoCardData(email.html);
+    expect(email.html).not.toContain("Visa");
   });
 });

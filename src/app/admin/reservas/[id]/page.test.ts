@@ -23,4 +23,22 @@ describe("AdminReservationDetailPage markup", () => {
     expect(source).not.toContain("Reenviar e-mail de confirmação");
     expect(source).not.toContain("Adicionar observação interna");
   });
+
+  it("não exibe dados de cartão, nem de reservas antigas", () => {
+    const source = readFileSync(new URL("./page.tsx", import.meta.url), "utf8");
+
+    for (const field of [
+      "paymentObservation1",
+      "paymentObservation2",
+      "paymentObservation3",
+      "paymentCardBrand",
+    ]) {
+      expect(source, field).not.toContain(field);
+    }
+    expect(source).not.toMatch(/cvv/i);
+    expect(source).not.toContain("Número do cartão");
+    expect(source).not.toContain("Data de validade");
+    expect(source).toContain("Dados de pagamento não são coletados pelo site.");
+    expect(source).toContain('"Combinado com o hotel"');
+  });
 });
