@@ -154,6 +154,8 @@ Na criação inicial do hotel, experiências não são obrigatórias. A seção 
 
 O fluxo público cria reservas em `/api/reservas`.
 
+Para as etapas do formulário, o que o hotel recebe e por que o site não coleta dados de cartão, veja [docs/reservas/fluxo-publico.md](docs/reservas/fluxo-publico.md).
+
 Modelos principais:
 
 - `Reservation`
