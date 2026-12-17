@@ -79,38 +79,31 @@ const guestDocumentField = z
     return normalizedDocument;
   });
 
-const paymentCardBrands = [
-  "visa",
-  "mastercard",
-  "elo",
-  "american_express",
-  "hipercard",
-  "diners_club",
-  "outra",
+// Campos de cartão que versões antigas do formulário enviavam. O site não aceita dados
+// de cartão: o pagamento é combinado diretamente com o hotel.
+const CARD_DATA_FIELDS = [
+  "paymentMethod",
+  "paymentCardBrand",
+  "paymentObservation1",
+  "paymentObservation2",
+  "paymentObservation3",
+  "cardNumber",
+  "cardExpiry",
+  "cardCvv",
+  "cvv",
+  "expiry",
 ] as const;
 
-export const paymentMethodSchema = z.enum(["credit_card", "debit_card"], {
-  error: "Tipo do cartão inválido.",
-});
+export const CARD_DATA_NOT_ACCEPTED_ERROR =
+  "Dados de cartão não são aceitos. O pagamento é combinado diretamente com o hotel.";
 
-export const paymentCardBrandSchema = z.enum(paymentCardBrands, {
-  error: "Bandeira do cartão inválida.",
-});
-
-const paymentCardNumberField = z
-  .string()
-  .transform(sanitizeText)
-  .pipe(z.string().regex(/^\d{4} \d{4} \d{4} \d{4}$/, "Número do cartão inválido."));
-
-const paymentExpiryField = z
-  .string()
-  .transform(sanitizeText)
-  .pipe(z.string().regex(/^(0[1-9]|1[0-2])\/\d{2}$/, "Data de validade inválida."));
-
-const paymentCvvField = z
-  .string()
-  .transform(sanitizeText)
-  .pipe(z.string().regex(/^\d{3}$/, "CVV inválido."));
+function hasCardDataField(payload: unknown) {
+  return (
+    typeof payload === "object" &&
+    payload !== null &&
+    CARD_DATA_FIELDS.some((field) => Object.hasOwn(payload, field))
+  );
+}
 
 export const createReservationPayloadSchema = z
   .object({
@@ -124,17 +117,19 @@ export const createReservationPayloadSchema = z
     checkOut: dateField("Check-out"),
     adults: guestsField("Adultos", 1, 10),
     children: guestsField("Crianças", 0, 10),
-    paymentMethod: paymentMethodSchema,
-    paymentCardBrand: paymentCardBrandSchema,
-    paymentObservation1: paymentCardNumberField,
-    paymentObservation2: paymentExpiryField,
-    paymentObservation3: paymentCvvField,
   })
   .strict();
 
 export type CreateReservationPayload = z.infer<typeof createReservationPayloadSchema>;
 
 export function parseCreateReservationPayload(payload: unknown) {
+  if (hasCardDataField(payload)) {
+    return {
+      success: false as const,
+      error: CARD_DATA_NOT_ACCEPTED_ERROR,
+    };
+  }
+
   const result = createReservationPayloadSchema.safeParse(payload);
 
   if (!result.success) {

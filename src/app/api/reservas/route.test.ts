@@ -35,12 +35,15 @@ const validPayload = {
   checkOut: "2099-07-12",
   adults: 2,
   children: 1,
-  paymentMethod: "credit_card",
-  paymentCardBrand: "visa",
-  paymentObservation1: "1234 5678 9012 3456",
-  paymentObservation2: "12/30",
-  paymentObservation3: "123",
 };
+
+const CARD_FIELDS = [
+  "paymentMethod",
+  "paymentCardBrand",
+  "paymentObservation1",
+  "paymentObservation2",
+  "paymentObservation3",
+] as const;
 
 const room = {
   id: validPayload.roomId,
@@ -147,7 +150,7 @@ describe("POST /api/reservas", () => {
     });
   });
 
-  it("cria reserva manual pendente, salva observações e envia e-mails", async () => {
+  it("cria reserva manual pendente sem dados de cartão e envia e-mails", async () => {
     const tx = mockReservationTransaction();
 
     const response = await POST(createRequest());
@@ -184,12 +187,8 @@ describe("POST /api/reservas", () => {
         data: expect.objectContaining({
           status: "pending",
           paymentProvider: "manual",
-          paymentMethod: "credit_card",
-          paymentCardBrand: "visa",
+          paymentMethod: null,
           paymentStatus: "pending",
-          paymentObservation1: "1234 5678 9012 3456",
-          paymentObservation2: "12/30",
-          paymentObservation3: "123",
           expiresAt: new Date(Date.UTC(2099, 6, 1, 0, 30)),
           availabilityHeld: true,
           totalPriceCents: 70000,
@@ -200,31 +199,61 @@ describe("POST /api/reservas", () => {
       expect.objectContaining({
         data: expect.objectContaining({
           provider: "manual",
-          paymentMethod: "credit_card",
+          paymentMethod: null,
           status: "pending",
         }),
       })
     );
+
+    const reservationData = tx.reservation.create.mock.calls[0][0].data;
+
+    for (const field of ["paymentObservation1", "paymentObservation2", "paymentObservation3"]) {
+      expect(reservationData, field).not.toHaveProperty(field);
+    }
+    expect(reservationData).not.toHaveProperty("paymentCardBrand");
     expect(sendHotelReservationEmail).toHaveBeenCalledWith(
       expect.objectContaining({
         hotelEmail: "reservas@hotel.test",
-        paymentMethod: "credit_card",
-        paymentCardBrand: "visa",
-        paymentObservation1: "1234 5678 9012 3456",
-        paymentObservation2: "12/30",
-        paymentObservation3: "123",
       })
     );
     expect(sendGuestReservationEmail).toHaveBeenCalledWith(
       expect.objectContaining({
         guestEmail: "maria@example.com",
-        paymentMethod: "credit_card",
-        paymentCardBrand: "visa",
-        paymentObservation1: "1234 5678 9012 3456",
-        paymentObservation2: "12/30",
-        paymentObservation3: "123",
       })
     );
+
+    for (const emailMock of [sendHotelReservationEmail, sendGuestReservationEmail]) {
+      const emailInput = vi.mocked(emailMock).mock.calls[0][0];
+
+      for (const field of CARD_FIELDS) {
+        expect(emailInput, field).not.toHaveProperty(field);
+      }
+    }
+  });
+
+  it.each([
+    ["paymentObservation1", "4111 1111 1111 1111"],
+    ["paymentObservation2", "12/30"],
+    ["paymentObservation3", "123"],
+    ["paymentCardBrand", "visa"],
+    ["paymentMethod", "credit_card"],
+    ["cardNumber", "4111111111111111"],
+  ])("responde 400 e não cria reserva quando recebe o campo de cartão %s", async (field, value) => {
+    const tx = mockReservationTransaction();
+
+    const response = await POST(createRequest({ ...validPayload, [field]: value }));
+    const body = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(body.ok).toBe(false);
+    expect(body.error).toBe(
+      "Dados de cartão não são aceitos. O pagamento é combinado diretamente com o hotel."
+    );
+    expect(prisma.hotelRoom.findFirst).not.toHaveBeenCalled();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(tx.reservation.create).not.toHaveBeenCalled();
+    expect(sendHotelReservationEmail).not.toHaveBeenCalled();
+    expect(sendGuestReservationEmail).not.toHaveBeenCalled();
   });
 
   it("rejeita check-out igual ou anterior ao check-in", async () => {

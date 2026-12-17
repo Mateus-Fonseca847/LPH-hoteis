@@ -161,11 +161,6 @@ function getReservationEmailInput(
     nightlyPriceCents: reservation.nightlyPriceCents,
     totalPriceCents: reservation.totalPriceCents,
     reservationId: reservation.id,
-    paymentMethod: reservation.paymentMethod,
-    paymentCardBrand: reservation.paymentCardBrand,
-    paymentObservation1: reservation.paymentObservation1,
-    paymentObservation2: reservation.paymentObservation2,
-    paymentObservation3: reservation.paymentObservation3,
   };
 }
 

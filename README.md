@@ -154,6 +154,8 @@ Na criação inicial do hotel, experiências não são obrigatórias. A seção 
 
 O fluxo público cria reservas em `/api/reservas`.
 
+Para as etapas do formulário, o que o hotel recebe e por que o site não coleta dados de cartão, veja [docs/reservas/fluxo-publico.md](docs/reservas/fluxo-publico.md).
+
 Modelos principais:
 
 - `Reservation`
@@ -430,7 +432,9 @@ npm run finance:test-data
 npm run finance:clear-test-data
 ```
 
-Observação: o script de teste é `npm test`. Não existe `npm run test` no `package.json`.
+Observação: `npm test` e `npm run test` executam a mesma suíte (`vitest run`), que é a que o CI roda.
+
+Para variáveis de ambiente nos testes, testes de banco e como reproduzir o CI localmente, veja [docs/testing/ambiente-de-testes.md](docs/testing/ambiente-de-testes.md).
 
 ## Produção
 

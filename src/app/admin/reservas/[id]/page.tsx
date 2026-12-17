@@ -80,7 +80,7 @@ function formatProvider(provider: PaymentProvider | null) {
 
 function formatPaymentMethod(method: string | null) {
   if (!method) {
-    return "Não informado";
+    return "Combinado com o hotel";
   }
 
   const labels: Record<string, string> = {
@@ -94,24 +94,6 @@ function formatPaymentMethod(method: string | null) {
   };
 
   return labels[method] ?? method.replaceAll("_", " ");
-}
-
-function formatPaymentCardBrand(brand: string | null) {
-  if (!brand) {
-    return "Não informada";
-  }
-
-  const labels: Record<string, string> = {
-    american_express: "American Express",
-    diners_club: "Diners Club",
-    elo: "Elo",
-    hipercard: "Hipercard",
-    mastercard: "Mastercard",
-    outra: "Outra",
-    visa: "Visa",
-  };
-
-  return labels[brand] ?? brand.replaceAll("_", " ");
 }
 
 function ReservationOperationForm({
@@ -463,10 +445,6 @@ export default async function AdminReservationDetailPage({
             <strong>{formatPaymentMethod(reservation.paymentMethod)}</strong>
           </p>
           <p>
-            <span>Bandeira</span>
-            <strong>{formatPaymentCardBrand(reservation.paymentCardBrand)}</strong>
-          </p>
-          <p>
             <span>ID pagamento</span>
             <strong>{reservation.providerPaymentId || "Não informado"}</strong>
           </p>
@@ -480,20 +458,7 @@ export default async function AdminReservationDetailPage({
           </p>
         </div>
 
-        <div className="admin-audit-meta">
-          <p>
-            <span>Número do cartão</span>
-            <strong>{reservation.paymentObservation1 || "Não informada"}</strong>
-          </p>
-          <p>
-            <span>Data de validade</span>
-            <strong>{reservation.paymentObservation2 || "Não informada"}</strong>
-          </p>
-          <p>
-            <span>CVV</span>
-            <strong>{reservation.paymentObservation3 || "Não informada"}</strong>
-          </p>
-        </div>
+        <p>Dados de pagamento não são coletados pelo site.</p>
       </section>
 
       <section className="hotel-content-card admin-reservation-detail-card">

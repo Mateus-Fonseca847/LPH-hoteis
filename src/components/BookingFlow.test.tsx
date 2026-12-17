@@ -6,17 +6,33 @@ import { BookingFlow } from "@/components/BookingFlow";
 import { getCompatibleRoomAvailabilityResults } from "@/lib/availability-results";
 
 describe("BookingFlow", () => {
-  it("não renderiza Pix ou Boleto e permite enviar os campos do cartão como observações", () => {
+  it("não renderiza Pix, Boleto nem campos de cartão", () => {
     const html = renderToStaticMarkup(
       <BookingFlow hotelId="hotel_123456" hotelName="Hotel LPH" rooms={[]} />
     );
 
     expect(html).not.toContain("Pix");
     expect(html).not.toContain("Boleto");
-    expect(html).toContain("CVV");
-    expect(html).toContain("Data de validade");
-    expect(html).toContain("cart");
+    expect(html).not.toMatch(/cvv/i);
+    expect(html).not.toContain("Data de validade");
+    expect(html).toContain("Envio ao hotel");
     expect(html).toContain("Consultar disponibilidade");
+  });
+
+  it("não pede nem envia dados de cartão", () => {
+    const source = readFileSync(new URL("./BookingFlow.tsx", import.meta.url), "utf8");
+
+    for (const field of [
+      "paymentObservation",
+      "paymentCardBrand",
+      "paymentMethod",
+      "cc-number",
+      "cc-exp",
+      "cc-csc",
+    ]) {
+      expect(source, field).not.toContain(field);
+    }
+    expect(source).toContain("O site não pede dados de cartão.");
   });
 
   it("usa o carrossel de imagens do quarto na etapa de escolha", () => {

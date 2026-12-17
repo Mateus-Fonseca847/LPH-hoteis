@@ -1,6 +1,9 @@
 ﻿import { describe, expect, it } from "vitest";
 
-import { parseCreateReservationPayload } from "@/lib/validations/reservation";
+import {
+  CARD_DATA_NOT_ACCEPTED_ERROR,
+  parseCreateReservationPayload,
+} from "@/lib/validations/reservation";
 
 const validPayload = {
   hotelId: "hotel_123456",
@@ -13,11 +16,6 @@ const validPayload = {
   checkOut: "2026-07-12",
   adults: 2,
   children: 1,
-  paymentMethod: "credit_card",
-  paymentCardBrand: "visa",
-  paymentObservation1: "1234 5678 9012 3456",
-  paymentObservation2: "12/30",
-  paymentObservation3: "123",
 };
 
 describe("createReservationPayloadSchema", () => {
@@ -27,7 +25,6 @@ describe("createReservationPayloadSchema", () => {
       guestEmail: " MARIA@EXAMPLE.COM ",
       guestName: "  Maria   Silva  ",
       guestDocument: " ab123456 ",
-      paymentObservation1: "  1234 5678 9012 3456  ",
     });
 
     expect(result.success).toBe(true);
@@ -35,39 +32,19 @@ describe("createReservationPayloadSchema", () => {
       expect(result.data.guestEmail).toBe("maria@example.com");
       expect(result.data.guestName).toBe("Maria Silva");
       expect(result.data.guestDocument).toBe("AB123456");
-      expect(result.data.paymentMethod).toBe("credit_card");
-      expect(result.data.paymentCardBrand).toBe("visa");
-      expect(result.data.paymentObservation1).toBe("1234 5678 9012 3456");
+      expect(result.data).not.toHaveProperty("paymentMethod");
+      expect(result.data).not.toHaveProperty("paymentCardBrand");
     }
   });
 
-  it("rejeita hóspede, documento e forma de pagamento inválidos", () => {
+  it("rejeita hóspede e documento inválidos", () => {
     const result = parseCreateReservationPayload({
       ...validPayload,
       guestEmail: "sem-email",
       guestDocument: "11111111111",
-      paymentMethod: "dinheiro",
-      paymentCardBrand: "desconhecida",
     });
 
     expect(result.success).toBe(false);
-  });
-
-  it("aceita débito e rejeita bandeira ausente", () => {
-    expect(
-      parseCreateReservationPayload({
-        ...validPayload,
-        paymentMethod: "debit_card",
-        paymentCardBrand: "mastercard",
-      }).success
-    ).toBe(true);
-
-    expect(
-      parseCreateReservationPayload({
-        ...validPayload,
-        paymentCardBrand: "",
-      }).success
-    ).toBe(false);
   });
 
   it("rejeita datas fora do formato esperado", () => {
@@ -82,30 +59,33 @@ describe("createReservationPayloadSchema", () => {
     });
   });
 
-  it("rejeita dados de cartao fora do formato esperado", () => {
-    expect(
-      parseCreateReservationPayload({
-        ...validPayload,
-        paymentObservation1: "1234567890123456",
-      })
-    ).toEqual({
+  it.each([
+    ["paymentMethod", "credit_card"],
+    ["paymentCardBrand", "visa"],
+    ["paymentObservation1", "4111 1111 1111 1111"],
+    ["paymentObservation2", "12/30"],
+    ["paymentObservation3", "123"],
+    ["cardNumber", "4111111111111111"],
+    ["cvv", "123"],
+    ["expiry", "12/30"],
+  ])("recusa o campo de cartão %s com mensagem clara", (field, value) => {
+    expect(parseCreateReservationPayload({ ...validPayload, [field]: value })).toEqual({
       success: false,
-      error: "Número do cartão inválido.",
+      error: CARD_DATA_NOT_ACCEPTED_ERROR,
     });
+  });
 
-    expect(
-      parseCreateReservationPayload({
-        ...validPayload,
-        paymentObservation2: "13/30",
-      }).success
-    ).toBe(false);
+  it("recusa campo de cartão mesmo vazio", () => {
+    expect(parseCreateReservationPayload({ ...validPayload, paymentObservation1: "" })).toEqual({
+      success: false,
+      error: CARD_DATA_NOT_ACCEPTED_ERROR,
+    });
+  });
 
-    expect(
-      parseCreateReservationPayload({
-        ...validPayload,
-        paymentObservation3: "1234",
-      }).success
-    ).toBe(false);
+  it("continua recusando qualquer outro campo desconhecido", () => {
+    expect(parseCreateReservationPayload({ ...validPayload, campoInesperado: "x" }).success).toBe(
+      false
+    );
   });
 
   it("rejeita ocupação fora dos limites", () => {

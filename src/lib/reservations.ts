@@ -19,12 +19,12 @@ export type ReservationEmailInput = {
   nightlyPriceCents: number;
   totalPriceCents: number;
   reservationId: string;
-  paymentMethod?: string | null;
-  paymentCardBrand?: string | null;
-  paymentObservation1?: string | null;
-  paymentObservation2?: string | null;
-  paymentObservation3?: string | null;
 };
+
+const HOTEL_PAYMENT_NOTE =
+  "O pagamento deve ser combinado diretamente com o hóspede. O site não coleta dados de cartão.";
+const GUEST_PAYMENT_NOTE =
+  "O pagamento será combinado diretamente com o hotel, que entrará em contato com você. Nunca enviaremos pedido de dados de cartão por e-mail.";
 
 function formatDate(date: Date) {
   return new Intl.DateTimeFormat("pt-BR", {
@@ -43,43 +43,7 @@ function escapeHtml(value: string) {
     .replaceAll("'", "&#039;");
 }
 
-function getPaymentObservations(input: ReservationEmailInput) {
-  return [
-    ["Número do cartão", input.paymentObservation1?.trim() || "Não informada"],
-    ["Data de validade", input.paymentObservation2?.trim() || "Não informada"],
-    ["CVV", input.paymentObservation3?.trim() || "Não informada"],
-  ] as const;
-}
-
-function formatPaymentMethod(method?: string | null) {
-  const labels: Record<string, string> = {
-    credit_card: "Cartão de crédito",
-    debit_card: "Cartão de débito",
-    credit_debit_card: "Cartão de crédito/débito",
-  };
-
-  return method ? (labels[method] ?? method.replaceAll("_", " ")) : null;
-}
-
-function formatPaymentCardBrand(brand?: string | null) {
-  const labels: Record<string, string> = {
-    american_express: "American Express",
-    diners_club: "Diners Club",
-    elo: "Elo",
-    hipercard: "Hipercard",
-    mastercard: "Mastercard",
-    outra: "Outra",
-    visa: "Visa",
-  };
-
-  return brand ? (labels[brand] ?? brand.replaceAll("_", " ")) : null;
-}
-
 function buildReservationEmailLines(input: ReservationEmailInput) {
-  const observations = getPaymentObservations(input);
-  const paymentMethod = formatPaymentMethod(input.paymentMethod);
-  const paymentCardBrand = formatPaymentCardBrand(input.paymentCardBrand);
-
   return [
     `Reserva: ${input.reservationId}`,
     `Hotel: ${input.hotelName}`,
@@ -98,18 +62,10 @@ function buildReservationEmailLines(input: ReservationEmailInput) {
     `Viajantes: ${input.adults} adulto(s) e ${input.children} criança(s)`,
     `Valor por noite: ${formatPriceInBRL(input.nightlyPriceCents)}`,
     `Valor total: ${formatPriceInBRL(input.totalPriceCents)}`,
-    ...(paymentMethod ? [`Tipo do cartão: ${paymentMethod}`] : []),
-    ...(paymentCardBrand ? [`Bandeira do cartão: ${paymentCardBrand}`] : []),
-    "",
-    "Observações sobre pagamento",
-    ...observations.map(([label, value]) => `${label}: ${value}`),
   ];
 }
 
 function buildReservationEmailHtml(input: ReservationEmailInput, intro: string) {
-  const observations = getPaymentObservations(input);
-  const paymentMethod = formatPaymentMethod(input.paymentMethod);
-  const paymentCardBrand = formatPaymentCardBrand(input.paymentCardBrand);
   const rows = [
     ["Reserva", input.reservationId],
     ["Hotel", input.hotelName],
@@ -124,9 +80,6 @@ function buildReservationEmailHtml(input: ReservationEmailInput, intro: string) 
     ["Viajantes", `${input.adults} adulto(s) e ${input.children} criança(s)`],
     ["Valor por noite", formatPriceInBRL(input.nightlyPriceCents)],
     ["Valor total", formatPriceInBRL(input.totalPriceCents)],
-    ...(paymentMethod ? ([["Tipo do cartão", paymentMethod]] as const) : []),
-    ...(paymentCardBrand ? ([["Bandeira do cartão", paymentCardBrand]] as const) : []),
-    ...observations.map(([label, value]) => [label, value] as const),
   ];
 
   return `
@@ -158,20 +111,18 @@ export async function sendHotelReservationEmail(input: ReservationEmailInput) {
     subject: `Nova solicitação de reserva - ${input.hotelName}`,
     text: [
       "Uma nova solicitação de reserva foi enviada pelo site.",
-      "A preferência de cartão foi registrada sem dados sensíveis de pagamento.",
+      HOTEL_PAYMENT_NOTE,
       "",
       ...buildReservationEmailLines(input),
     ].join("\n"),
     html: buildReservationEmailHtml(
       input,
-      "Uma nova solicitação de reserva foi enviada pelo site. A preferência de cartão foi registrada sem dados sensíveis de pagamento."
+      `Uma nova solicitação de reserva foi enviada pelo site. ${HOTEL_PAYMENT_NOTE}`
     ),
   });
 }
 
 export async function sendGuestReservationEmail(input: ReservationEmailInput) {
-  const observations = getPaymentObservations(input);
-
   await sendTransactionalEmail({
     to: input.guestEmail,
     subject: `Solicitação de reserva recebida - ${input.hotelName}`,
@@ -179,17 +130,13 @@ export async function sendGuestReservationEmail(input: ReservationEmailInput) {
       `Olá, ${input.guestName}.`,
       "",
       "Sua solicitação de reserva foi recebida.",
-      "O hotel entrará em contato para finalizar o pagamento diretamente com a equipe.",
-      "A preferência de cartão foi registrada sem dados sensíveis de pagamento.",
-      "",
-      "Observações enviadas",
-      ...observations.map(([label, value]) => `${label}: ${value}`),
+      GUEST_PAYMENT_NOTE,
       "",
       ...buildReservationEmailLines(input),
     ].join("\n"),
     html: buildReservationEmailHtml(
       input,
-      `Olá, ${input.guestName}. Sua solicitação de reserva foi recebida. O hotel entrará em contato para finalizar o pagamento diretamente com a equipe. A preferência de cartão foi registrada sem dados sensíveis de pagamento.`
+      `Olá, ${input.guestName}. Sua solicitação de reserva foi recebida. ${GUEST_PAYMENT_NOTE}`
     ),
   });
 }
