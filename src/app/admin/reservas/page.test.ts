@@ -29,4 +29,12 @@ describe("AdminReservationsPage markup", () => {
     expect(source).toContain("hasInvalidHotelFilter");
     expect(source).toContain('hotelId: "__hotel_outside_scope__"');
   });
+
+  it("não exibe a bandeira do cartão na lista de reservas", () => {
+    const source = readFileSync(new URL("./page.tsx", import.meta.url), "utf8");
+
+    expect(source).not.toContain("paymentCardBrand");
+    expect(source).not.toContain('<th scope="col">Cartão</th>');
+    expect(source).toContain('"Combinado com o hotel"');
+  });
 });

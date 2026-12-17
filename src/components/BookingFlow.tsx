@@ -35,70 +35,13 @@ type GuestFormErrors = {
   guestDocument?: string;
 };
 
-type PaymentFormErrors = {
-  paymentObservation1?: string;
-  paymentObservation2?: string;
-  paymentObservation3?: string;
-};
-
 type AvailabilityFlowStep = 1 | 2 | 3 | 4 | 5;
-type PaymentMethod = "credit_card" | "debit_card";
-type PaymentCardBrand =
-  | "visa"
-  | "mastercard"
-  | "elo"
-  | "american_express"
-  | "hipercard"
-  | "diners_club"
-  | "outra";
-
-type PaymentOption<T extends string> = {
-  value: T;
-  label: string;
-  description?: string;
-};
 
 const MIN_ADULTS = 1;
 const MAX_ADULTS = 10;
 const MIN_CHILDREN = 0;
 const MAX_CHILDREN = 10;
 const WEEKDAYS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sab"];
-const PAYMENT_INFO_TEXT =
-  "O pagamento será combinado diretamente com o hotel. Registramos apenas sua preferência de cartão e observações para contato.";
-const PAYMENT_METHOD_OPTIONS: Array<PaymentOption<PaymentMethod>> = [
-  {
-    value: "credit_card",
-    label: "Cartão de crédito",
-  },
-  {
-    value: "debit_card",
-    label: "Cartão de débito",
-  },
-];
-const PAYMENT_CARD_BRAND_OPTIONS: Array<PaymentOption<PaymentCardBrand>> = [
-  { value: "visa", label: "Visa" },
-  { value: "mastercard", label: "Mastercard" },
-  { value: "elo", label: "Elo" },
-  { value: "american_express", label: "American Express" },
-  { value: "hipercard", label: "Hipercard" },
-  { value: "diners_club", label: "Diners Club" },
-  { value: "outra", label: "Outra" },
-];
-const PAYMENT_OBSERVATION_FIELDS = [
-  {
-    label: "Número do cartão",
-    placeholder: "Número do cartão",
-  },
-  {
-    label: "Data de validade",
-    placeholder: "MM/AA",
-  },
-  {
-    label: "CVV",
-    placeholder: "123",
-  },
-] as const;
-
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
@@ -177,18 +120,6 @@ function formatDateInput(date: Date) {
   return `${year}-${month}-${day}`;
 }
 
-function formatPaymentMethodLabel(method: PaymentMethod | "") {
-  return (
-    PAYMENT_METHOD_OPTIONS.find((option) => option.value === method)?.label ?? "Não selecionado"
-  );
-}
-
-function formatPaymentCardBrandLabel(brand: PaymentCardBrand | "") {
-  return (
-    PAYMENT_CARD_BRAND_OPTIONS.find((option) => option.value === brand)?.label ?? "Não selecionada"
-  );
-}
-
 function getNights(checkIn: Date | null, checkOut: Date | null) {
   if (!checkIn || !checkOut || !isAfterDay(checkOut, checkIn)) {
     return 0;
@@ -227,53 +158,6 @@ function validateGuestData({
 
   if (!normalizeGuestDocument(guestDocument)) {
     errors.guestDocument = getGuestDocumentError(guestDocument);
-  }
-
-  return errors;
-}
-
-function formatPaymentCardNumberInput(value: string) {
-  return value
-    .replace(/\D/g, "")
-    .slice(0, 16)
-    .replace(/(\d{4})(?=\d)/g, "$1 ");
-}
-
-function formatPaymentExpiryInput(value: string) {
-  const digits = value.replace(/\D/g, "").slice(0, 4);
-
-  if (digits.length <= 2) {
-    return digits;
-  }
-
-  return `${digits.slice(0, 2)}/${digits.slice(2)}`;
-}
-
-function formatPaymentCvvInput(value: string) {
-  return value.replace(/\D/g, "").slice(0, 3);
-}
-
-function validatePaymentData({
-  paymentObservation1,
-  paymentObservation2,
-  paymentObservation3,
-}: {
-  paymentObservation1: string;
-  paymentObservation2: string;
-  paymentObservation3: string;
-}) {
-  const errors: PaymentFormErrors = {};
-
-  if (!/^\d{4} \d{4} \d{4} \d{4}$/.test(paymentObservation1)) {
-    errors.paymentObservation1 = "Informe 16 numeros separados de 4 em 4.";
-  }
-
-  if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(paymentObservation2)) {
-    errors.paymentObservation2 = "Informe a data no formato MM/AA.";
-  }
-
-  if (!/^\d{3}$/.test(paymentObservation3)) {
-    errors.paymentObservation3 = "Informe 3 numeros.";
   }
 
   return errors;
@@ -335,7 +219,7 @@ function AvailabilityFlowStepper({
     "Datas e viajantes",
     "Escolha do quarto",
     "Dados do hóspede",
-    "Pagamento",
+    "Envio ao hotel",
     "Confirmação",
   ] as const;
 
@@ -404,12 +288,6 @@ export function BookingFlow({ hotelSlug, hotelId, hotelName, roomName, rooms }: 
   const [guestDocument, setGuestDocument] = useState("");
   const [guestDocumentTouched, setGuestDocumentTouched] = useState(false);
   const [guestFormErrors, setGuestFormErrors] = useState<GuestFormErrors>({});
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | "">("");
-  const [paymentCardBrand, setPaymentCardBrand] = useState<PaymentCardBrand | "">("");
-  const [paymentObservation1, setPaymentObservation1] = useState("");
-  const [paymentObservation2, setPaymentObservation2] = useState("");
-  const [paymentObservation3, setPaymentObservation3] = useState("");
-  const [paymentFormErrors, setPaymentFormErrors] = useState<PaymentFormErrors>({});
   const [reservationError, setReservationError] = useState("");
   const [createdReservationId, setCreatedReservationId] = useState<string | null>(null);
   const [isSubmittingReservation, setIsSubmittingReservation] = useState(false);
@@ -453,12 +331,6 @@ export function BookingFlow({ hotelSlug, hotelId, hotelName, roomName, rooms }: 
     setSelectedRoomId(null);
     setCreatedReservationId(null);
     setReservationError("");
-    setPaymentMethod("");
-    setPaymentCardBrand("");
-    setPaymentObservation1("");
-    setPaymentObservation2("");
-    setPaymentObservation3("");
-    setPaymentFormErrors({});
   }
 
   function handleDateClick(date: Date) {
@@ -511,24 +383,6 @@ export function BookingFlow({ hotelSlug, hotelId, hotelName, roomName, rooms }: 
       return;
     }
 
-    const paymentErrors = validatePaymentData({
-      paymentObservation1,
-      paymentObservation2,
-      paymentObservation3,
-    });
-
-    setPaymentFormErrors(paymentErrors);
-
-    if (Object.keys(paymentErrors).length > 0) {
-      setReservationError("Verifique os dados do cartão para enviar a solicitação.");
-      return;
-    }
-
-    if (!paymentMethod || !paymentCardBrand) {
-      setReservationError("Escolha o tipo e a bandeira do cartão para enviar a solicitação.");
-      return;
-    }
-
     const errors = validateGuestData({
       guestName,
       guestEmail,
@@ -564,11 +418,6 @@ export function BookingFlow({ hotelSlug, hotelId, hotelName, roomName, rooms }: 
           checkOut: formatDateInput(checkOut),
           adults,
           children,
-          paymentMethod,
-          paymentCardBrand,
-          paymentObservation1,
-          paymentObservation2,
-          paymentObservation3,
         }),
       });
       const payload = (await response.json().catch(() => null)) as CreateReservationResponse | null;
@@ -985,7 +834,7 @@ export function BookingFlow({ hotelSlug, hotelId, hotelName, roomName, rooms }: 
               </label>
 
               <button type="submit" className="availability-confirmation-cta">
-                Continuar para pagamento por cartão
+                Revisar e enviar
               </button>
             </form>
           </div>
@@ -994,17 +843,14 @@ export function BookingFlow({ hotelSlug, hotelId, hotelName, roomName, rooms }: 
         <section className="availability-confirmation-step">
           <div className="availability-results-header">
             <div className="availability-flow-panel-heading">
-              <h3>Pagamento por cartão</h3>
-              <span>
-                Sua solicitação de reserva será enviada ao hotel. O pagamento será finalizado
-                diretamente com a equipe do hotel.
-              </span>
+              <h3>Envio ao hotel</h3>
+              <span>Revise os dados e envie sua solicitação de reserva ao hotel.</span>
             </div>
           </div>
 
           <div className="availability-confirmation-card">
             <div className="availability-payment-summary">
-              <strong>Resumo do pagamento</strong>
+              <strong>Resumo da solicitação</strong>
               <div className="availability-confirmation-details">
                 <div>
                   <span>Quarto</span>
@@ -1023,157 +869,13 @@ export function BookingFlow({ hotelSlug, hotelId, hotelName, roomName, rooms }: 
                   </strong>
                 </div>
                 <div>
-                  <span>Tipo do cartão</span>
-                  <strong>{formatPaymentMethodLabel(paymentMethod)}</strong>
-                </div>
-                <div>
-                  <span>Bandeira</span>
-                  <strong>{formatPaymentCardBrandLabel(paymentCardBrand)}</strong>
-                </div>
-                <div>
                   <span>Total estimado</span>
                   <strong>{selectedTotalPriceLabel}</strong>
                 </div>
               </div>
-              <p>{PAYMENT_INFO_TEXT}</p>
-            </div>
-
-            <div className="availability-reservation-form">
-              <div className="availability-payment-fieldset">
-                <span>Tipo do cartão *</span>
-                <div className="availability-payment-methods">
-                  {PAYMENT_METHOD_OPTIONS.map((option) => (
-                    <button
-                      key={option.value}
-                      type="button"
-                      className={[
-                        "availability-payment-method",
-                        paymentMethod === option.value ? "is-selected" : "",
-                      ]
-                        .filter(Boolean)
-                        .join(" ")}
-                      onClick={() => {
-                        setPaymentMethod(option.value);
-                        setReservationError("");
-                      }}
-                      aria-pressed={paymentMethod === option.value}
-                    >
-                      <span className="availability-payment-method__icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24">
-                          <path d="M4 7h16v10H4zM4 10h16M8 14h4" />
-                        </svg>
-                      </span>
-                      <span>
-                        <strong>{option.label}</strong>
-                        {option.description ? <small>{option.description}</small> : null}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <label>
-                Bandeira do cartão *
-                <select
-                  value={paymentCardBrand}
-                  onChange={(event) => {
-                    const nextBrand = event.target.value as PaymentCardBrand | "";
-                    setPaymentCardBrand(nextBrand);
-                    setReservationError("");
-                  }}
-                  required
-                >
-                  <option value="">Selecione a bandeira</option>
-                  {PAYMENT_CARD_BRAND_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <div className="availability-card-data-fields">
-                <label className="availability-card-data-field availability-card-data-field--number">
-                  {PAYMENT_OBSERVATION_FIELDS[0].label}
-                  <input
-                    type="text"
-                    autoComplete="cc-number"
-                    inputMode="numeric"
-                    value={paymentObservation1}
-                    onChange={(event) => {
-                      setPaymentObservation1(formatPaymentCardNumberInput(event.target.value));
-                      setPaymentFormErrors((current) => ({
-                        ...current,
-                        paymentObservation1: undefined,
-                      }));
-                      setReservationError("");
-                    }}
-                    required
-                    pattern="\d{4} \d{4} \d{4} \d{4}"
-                    maxLength={19}
-                    placeholder={PAYMENT_OBSERVATION_FIELDS[0].placeholder}
-                    aria-invalid={Boolean(paymentFormErrors.paymentObservation1)}
-                  />
-                  {paymentFormErrors.paymentObservation1 ? (
-                    <span>{paymentFormErrors.paymentObservation1}</span>
-                  ) : null}
-                </label>
-
-                <label className="availability-card-data-field availability-card-data-field--expiry">
-                  {PAYMENT_OBSERVATION_FIELDS[1].label}
-                  <input
-                    type="text"
-                    autoComplete="cc-exp"
-                    inputMode="numeric"
-                    value={paymentObservation2}
-                    onChange={(event) => {
-                      setPaymentObservation2(formatPaymentExpiryInput(event.target.value));
-                      setPaymentFormErrors((current) => ({
-                        ...current,
-                        paymentObservation2: undefined,
-                      }));
-                      setReservationError("");
-                    }}
-                    required
-                    pattern="(0[1-9]|1[0-2])\/\d{2}"
-                    maxLength={5}
-                    placeholder={PAYMENT_OBSERVATION_FIELDS[1].placeholder}
-                    aria-invalid={Boolean(paymentFormErrors.paymentObservation2)}
-                  />
-                  {paymentFormErrors.paymentObservation2 ? (
-                    <span>{paymentFormErrors.paymentObservation2}</span>
-                  ) : null}
-                </label>
-
-                <label className="availability-card-data-field availability-card-data-field--cvv">
-                  {PAYMENT_OBSERVATION_FIELDS[2].label}
-                  <input
-                    type="text"
-                    autoComplete="cc-csc"
-                    inputMode="numeric"
-                    value={paymentObservation3}
-                    onChange={(event) => {
-                      setPaymentObservation3(formatPaymentCvvInput(event.target.value));
-                      setPaymentFormErrors((current) => ({
-                        ...current,
-                        paymentObservation3: undefined,
-                      }));
-                      setReservationError("");
-                    }}
-                    required
-                    pattern="\d{3}"
-                    maxLength={3}
-                    placeholder={PAYMENT_OBSERVATION_FIELDS[2].placeholder}
-                    aria-invalid={Boolean(paymentFormErrors.paymentObservation3)}
-                  />
-                  {paymentFormErrors.paymentObservation3 ? (
-                    <span>{paymentFormErrors.paymentObservation3}</span>
-                  ) : null}
-                </label>
-              </div>
-
-              <p className="availability-card-data-note">
-                Essas observações serão enviadas ao hotel junto da solicitação.
+              <p>
+                Sua solicitação será enviada ao {hotelName}. O pagamento é combinado diretamente com
+                o hotel, que entrará em contato com você. O site não pede dados de cartão.
               </p>
             </div>
 

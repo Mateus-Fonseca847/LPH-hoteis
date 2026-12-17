@@ -70,11 +70,6 @@ export async function POST(request: Request) {
       checkOut,
       adults,
       children,
-      paymentMethod,
-      paymentCardBrand,
-      paymentObservation1,
-      paymentObservation2,
-      paymentObservation3,
     } = parsedPayload.data;
 
     if (checkIn < getTodayDateOnly()) {
@@ -248,10 +243,6 @@ export async function POST(request: Request) {
           guestEmail,
           guestPhone,
           guestDocument,
-          paymentObservation1: paymentObservation1 || null,
-          paymentObservation2: paymentObservation2 || null,
-          paymentObservation3: paymentObservation3 || null,
-          paymentCardBrand,
           checkIn: toUtcDate(checkIn),
           checkOut: toUtcDate(checkOut),
           adults,
@@ -261,7 +252,8 @@ export async function POST(request: Request) {
           totalPriceCents,
           status: "pending",
           paymentProvider: "manual",
-          paymentMethod,
+          // O pagamento é combinado diretamente com o hotel; o site não registra método.
+          paymentMethod: null,
           paymentStatus: "pending",
           expiresAt: getBookingPaymentExpiresAt(),
           availabilityHeld: true,
@@ -278,7 +270,7 @@ export async function POST(request: Request) {
           reservationId: createdReservation.id,
           hotelId,
           provider: "manual",
-          paymentMethod,
+          paymentMethod: null,
           status: "pending",
           ...calculatePaymentTransactionAmounts(totalPriceCents),
           currency: "BRL",
@@ -305,11 +297,6 @@ export async function POST(request: Request) {
       nightlyPriceCents,
       totalPriceCents,
       reservationId: reservation.id,
-      paymentMethod,
-      paymentCardBrand,
-      paymentObservation1,
-      paymentObservation2,
-      paymentObservation3,
     });
 
     await sendGuestReservationEmail({
@@ -328,11 +315,6 @@ export async function POST(request: Request) {
       nightlyPriceCents,
       totalPriceCents,
       reservationId: reservation.id,
-      paymentMethod,
-      paymentCardBrand,
-      paymentObservation1,
-      paymentObservation2,
-      paymentObservation3,
     });
 
     return createApiSuccessResponse(
