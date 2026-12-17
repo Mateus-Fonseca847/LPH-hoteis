@@ -430,7 +430,9 @@ npm run finance:test-data
 npm run finance:clear-test-data
 ```
 
-Observação: o script de teste é `npm test`. Não existe `npm run test` no `package.json`.
+Observação: `npm test` e `npm run test` executam a mesma suíte (`vitest run`), que é a que o CI roda.
+
+Para variáveis de ambiente nos testes, testes de banco e como reproduzir o CI localmente, veja [docs/testing/ambiente-de-testes.md](docs/testing/ambiente-de-testes.md).
 
 ## Produção
 

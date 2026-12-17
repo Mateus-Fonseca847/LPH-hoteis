@@ -1,7 +1,12 @@
 import { beforeEach } from "vitest";
 
 const CLEARED_PREFIXES = ["PAYMENT_", "MERCADO_PAGO_", "STRIPE_"];
-const CLEARED_NAMES = ["INTERNAL_API_TOKEN", "CRON_SECRET"];
+const CLEARED_NAMES = [
+  "INTERNAL_API_TOKEN",
+  "CRON_SECRET",
+  "RESEND_API_KEY",
+  "BLOB_READ_WRITE_TOKEN",
+];
 
 export function clearPaymentEnv(env: NodeJS.ProcessEnv = process.env) {
   for (const name of Object.keys(env)) {

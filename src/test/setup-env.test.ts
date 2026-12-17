@@ -12,6 +12,38 @@ const CLEARED = [
   "CRON_SECRET",
 ] as const;
 
+// Variáveis que chegam do ambiente externo (shell, .env, CI) antes de qualquer teste.
+const FROM_OUTSIDE_ENVIRONMENT = [
+  "PAYMENT_PROVIDER",
+  "PAYMENT_ACCESS_TOKEN",
+  "PAYMENT_WEBHOOK_SECRET",
+  "PAYMENT_WEBHOOK_URL",
+  "MERCADO_PAGO_ACCESS_TOKEN",
+  "MERCADO_PAGO_WEBHOOK_SECRET",
+  "MERCADO_PAGO_WEBHOOK_URL",
+  "MERCADO_PAGO_SANDBOX",
+  "STRIPE_SECRET_KEY",
+  "STRIPE_WEBHOOK_SECRET",
+  "INTERNAL_API_TOKEN",
+  "CRON_SECRET",
+  "RESEND_API_KEY",
+  "BLOB_READ_WRITE_TOKEN",
+] as const;
+
+// Executado na coleta do arquivo, antes do beforeEach global de setup-env.ts:
+// simula variáveis já definidas no ambiente quando o Vitest inicia.
+for (const name of FROM_OUTSIDE_ENVIRONMENT) {
+  process.env[name] = "valor-falso-do-ambiente-externo";
+}
+
+describe("variáveis definidas no ambiente antes dos testes", () => {
+  it("não chegam aos testes", () => {
+    for (const name of FROM_OUTSIDE_ENVIRONMENT) {
+      expect(process.env[name], name).toBeUndefined();
+    }
+  });
+});
+
 describe("setup de ambiente dos testes", () => {
   it("permite que um teste defina variáveis de pagamento", () => {
     for (const name of CLEARED) {
