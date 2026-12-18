@@ -309,6 +309,39 @@ describe("POST /api/reservas", () => {
     );
   });
 
+  it.each([
+    ["tarifa reembolsável", room.rates, true],
+    ["tarifa não reembolsável", [{ ...room.rates[0], refundable: false }], false],
+    // Sem tarifa compatível o preço vem do quarto, e nenhuma tarifa foi marcada.
+    ["sem tarifa compatível", [], true],
+  ])(
+    "grava a versão da política e a marcação da tarifa (%s)",
+    async (_label, rates, expectedRefundable) => {
+      vi.mocked(prisma.hotelRoom.findFirst).mockResolvedValue({ ...room, rates } as never);
+      const tx = mockReservationTransaction();
+
+      const response = await POST(createRequest());
+
+      expect(response.status).toBe(201);
+      expect(tx.reservation.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            cancellationPolicyVersion: "lph-2026-12",
+            rateRefundableAtBooking: expectedRefundable,
+          }),
+        })
+      );
+      for (const emailMock of [sendHotelReservationEmail, sendGuestReservationEmail]) {
+        expect(emailMock).toHaveBeenCalledWith(
+          expect.objectContaining({
+            cancellationPolicyVersion: "lph-2026-12",
+            rateRefundableAtBooking: expectedRefundable,
+          })
+        );
+      }
+    }
+  );
+
   it("rejeita check-out igual ou anterior ao check-in", async () => {
     const response = await POST(
       createRequest({
