@@ -20,6 +20,8 @@ const validValues = {
   endDate: "2026-07-31",
   minNights: "2",
   maxGuests: "4",
+  // Explícito: o padrão do formulário mudou para reembolsável, e o payload deve seguir o valor.
+  refundable: false,
 };
 
 describe("RoomRateFormCard helpers", () => {
@@ -27,6 +29,10 @@ describe("RoomRateFormCard helpers", () => {
     expect(parsePriceToCents("350,90")).toBe(35090);
     expect(formatPriceFromCents(35090)).toBe("350,90");
     expect(formatPriceLabel(35090)).toBe("R$ 350,90");
+  });
+
+  it("tarifa nova começa marcada como reembolsável", () => {
+    expect(EMPTY_RATE_FORM.refundable).toBe(true);
   });
 
   it("monta payload vinculado ao roomId correto", () => {
