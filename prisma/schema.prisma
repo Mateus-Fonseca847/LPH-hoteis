@@ -338,6 +338,11 @@ model Reservation {
   expiredAt                 DateTime?
   availabilityHeld          Boolean                    @default(false)
   isTestData                Boolean                    @default(false)
+  /// Versão da política de cancelamento aceita na reserva (src/lib/cancellation-policy.ts).
+  /// Nula nas reservas anteriores à política.
+  cancellationPolicyVersion String?
+  /// Cópia de RoomRate.refundable no momento da reserva. Nula nas reservas anteriores.
+  rateRefundableAtBooking   Boolean?
   createdAt                 DateTime                   @default(now())
   updatedAt                 DateTime                   @updatedAt
   hotel                     Hotel                      @relation(fields: [hotelId], references: [id], onDelete: Restrict)
