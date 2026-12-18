@@ -128,6 +128,9 @@ function mockReservationTransaction(options?: {
         id: "payment-transaction-1",
       }),
     },
+    hotelPaymentSettings: {
+      findUnique: vi.fn().mockResolvedValue(null),
+    },
   };
 
   vi.mocked(prisma.$transaction).mockImplementation(async (callback) => callback(tx as never));
@@ -254,6 +257,56 @@ describe("POST /api/reservas", () => {
     expect(tx.reservation.create).not.toHaveBeenCalled();
     expect(sendHotelReservationEmail).not.toHaveBeenCalled();
     expect(sendGuestReservationEmail).not.toHaveBeenCalled();
+  });
+
+  it("grava a transação com a taxa do hotel e marca como teste em sandbox", async () => {
+    vi.stubEnv("MERCADO_PAGO_SANDBOX", "true");
+    const tx = mockReservationTransaction();
+    tx.hotelPaymentSettings.findUnique.mockResolvedValue({ platformFeeBasisPoints: 1250 });
+
+    try {
+      const response = await POST(createRequest());
+
+      expect(response.status).toBe(201);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+
+    expect(tx.paymentTransaction.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          grossAmountCents: 70000,
+          platformFeeBasisPoints: 1250,
+          platformFeeCents: 8750,
+          hotelNetAmountCents: 61250,
+          isTestData: true,
+        }),
+      })
+    );
+  });
+
+  it("em produção a transação não é marcada como teste e hotel sem configuração usa 10%", async () => {
+    vi.stubEnv("MERCADO_PAGO_SANDBOX", "false");
+    const tx = mockReservationTransaction();
+
+    try {
+      const response = await POST(createRequest());
+
+      expect(response.status).toBe(201);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+
+    expect(tx.paymentTransaction.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          platformFeeBasisPoints: 1000,
+          platformFeeCents: 7000,
+          hotelNetAmountCents: 63000,
+          isTestData: false,
+        }),
+      })
+    );
   });
 
   it("rejeita check-out igual ou anterior ao check-in", async () => {

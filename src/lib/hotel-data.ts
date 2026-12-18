@@ -103,6 +103,20 @@ export type HotelNearbyPlace = {
   distanceText: string;
 };
 
+// Telefone e WhatsApp do hotel não saem para páginas públicas: o hóspede fala
+// com a LPH antes de reservar. O admin e os e-mails pós-reserva usam outras consultas.
+// Veja docs/produto/contato-dos-hoteis.md.
+const HOTEL_DIRECT_CONTACT_OMIT = { phone: true, whatsapp: true } as const;
+
+export function withoutHotelDirectContact<T extends object>(
+  hotel: T
+): Omit<T, "phone" | "whatsapp"> {
+  const publicHotel = { ...hotel } as Record<string, unknown>;
+  delete publicHotel.phone;
+  delete publicHotel.whatsapp;
+  return publicHotel as Omit<T, "phone" | "whatsapp">;
+}
+
 export type HotelPageData = {
   id: string;
   slug: string;
@@ -112,9 +126,7 @@ export type HotelPageData = {
   city: string;
   state: string;
   address: string;
-  phone: string;
   email: string;
-  whatsapp: string;
   coverImageUrl: string;
   checkInTime: string;
   checkOutTime: string;
@@ -318,9 +330,7 @@ function mapFallbackHotel(hotel: FallbackHotel): HotelPageData {
     city: hotel.city,
     state: hotel.state,
     address: hotel.address,
-    phone: hotel.contacts.phone,
     email: hotel.contacts.email,
-    whatsapp: hotel.contacts.whatsapp,
     coverImageUrl: hotel.image,
     checkInTime: hotel.checkIn,
     checkOutTime: hotel.checkOut,
@@ -490,6 +500,7 @@ export async function getHotelPageData(slug: string): Promise<HotelPageData | nu
         slug,
         ...publicHotelWhere,
       },
+      omit: HOTEL_DIRECT_CONTACT_OMIT,
       include: {
         images: {
           orderBy: {
@@ -573,7 +584,7 @@ export async function getHotelPageData(slug: string): Promise<HotelPageData | nu
 
     return hotel
       ? {
-          ...hotel,
+          ...withoutHotelDirectContact(hotel),
           rooms: hotel.rooms.map((room) => ({
             id: room.id,
             name: room.name,
@@ -652,6 +663,7 @@ export async function getHotelPageData(slug: string): Promise<HotelPageData | nu
           slug,
           ...publicHotelWhere,
         },
+        omit: HOTEL_DIRECT_CONTACT_OMIT,
         include: {
           images: {
             orderBy: {
@@ -673,7 +685,7 @@ export async function getHotelPageData(slug: string): Promise<HotelPageData | nu
 
       return hotel
         ? {
-            ...hotel,
+            ...withoutHotelDirectContact(hotel),
             rooms: [],
             nearbyPlaces: getNearbyPlaces(hotel.slug),
           }
