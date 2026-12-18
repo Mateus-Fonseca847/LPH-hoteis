@@ -66,6 +66,9 @@ function createTransactionMock(overrides?: {
         id: "payment-transaction-1",
       }),
     },
+    hotelPaymentSettings: {
+      findUnique: vi.fn().mockResolvedValue(null),
+    },
   };
 
   transaction.mockImplementation(async (callback) => callback(tx as never));
