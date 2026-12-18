@@ -39,6 +39,7 @@ model Hotel {
   reservations              Reservation[]
   experiences               HotelExperience[]
   paymentTransactions       PaymentTransaction[]
+  payouts                   HotelPayout[]
   paymentReconciliationLogs PaymentReconciliationLog[]
   reservationOperationLogs  ReservationOperationLog[]
   paymentSettings           HotelPaymentSettings?
@@ -222,6 +223,7 @@ model User {
   reviewedSignupRequests   HotelOwnerSignupRequest[] @relation("HotelOwnerSignupReviewedBy")
   createdSignupRequests    HotelOwnerSignupRequest[] @relation("HotelOwnerSignupCreatedUser")
   archivedHotels           Hotel[]                   @relation("HotelArchivedBy")
+  paidHotelPayouts         HotelPayout[]             @relation("HotelPayoutPaidBy")
 
   @@index([globalRole])
   @@index([isActive])
@@ -363,18 +365,17 @@ model Reservation {
 }
 
 model PaymentTransaction {
-  id                       String          @id @default(cuid())
-  reservationId            String          @unique
+  id                       String                  @id @default(cuid())
+  reservationId            String                  @unique
   hotelId                  String
   provider                 PaymentProvider
-  providerPaymentId        String?         @unique
+  providerPaymentId        String?                 @unique
   paymentMethod            String?
   status                   PaymentStatus
   grossAmountCents         Int
-  /// Taxa de comissão aplicada nesta transação, em pontos-base (1000 = 10%). Sem padrão aqui:
-  /// quem cria a transação precisa informar. As transações anteriores ao P2 receberam 1000, a
-  /// taxa fixa no código até então. O banco mantém DEFAULT 1000 até o código do P2a estar em
-  /// produção; a migration do P2b remove o padrão. CHECK 0..10000 na migration.
+  /// Taxa de comissão aplicada nesta transação, em pontos-base (1000 = 10%). Sem padrão: quem
+  /// cria a transação precisa informar. As transações anteriores ao P2 receberam 1000, a taxa
+  /// fixa no código até então. CHECK 0..10000 na migration.
   platformFeeBasisPoints   Int
   platformFeeCents         Int
   /// Valor a repassar ao hotel: bruto - comissão. É o único campo com esse significado; a taxa
@@ -383,17 +384,21 @@ model PaymentTransaction {
   /// Taxa cobrada pelo Mercado Pago, quando a API informar. Só serve para a margem da LPH.
   providerFeeCents         Int?
   /// Total reembolsado ao hóspede. CHECK 0..grossAmountCents na migration.
-  refundedAmountCents      Int             @default(0)
+  refundedAmountCents      Int                     @default(0)
   /// Parte de refundedAmountCents já considerada em extratos de repasse.
   /// CHECK 0..refundedAmountCents na migration.
-  refundSettledAmountCents Int             @default(0)
-  currency                 String          @default("BRL")
+  refundSettledAmountCents Int                     @default(0)
+  /// Extrato de repasse em que a transação entrou.
+  payoutId                 String?
+  currency                 String                  @default("BRL")
   paidAt                   DateTime?
-  isTestData               Boolean         @default(false)
-  createdAt                DateTime        @default(now())
-  updatedAt                DateTime        @updatedAt
-  reservation              Reservation     @relation(fields: [reservationId], references: [id], onDelete: Restrict)
-  hotel                    Hotel           @relation(fields: [hotelId], references: [id], onDelete: Restrict)
+  isTestData               Boolean                 @default(false)
+  createdAt                DateTime                @default(now())
+  updatedAt                DateTime                @updatedAt
+  reservation              Reservation             @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  hotel                    Hotel                   @relation(fields: [hotelId], references: [id], onDelete: Restrict)
+  payout                   HotelPayout?            @relation(fields: [payoutId], references: [id], onDelete: Restrict)
+  payoutAdjustments        HotelPayoutAdjustment[]
 
   @@index([hotelId])
   @@index([provider])
@@ -405,6 +410,7 @@ model PaymentTransaction {
   @@index([createdAt])
   @@index([hotelId, paidAt])
   @@index([hotelId, status, paidAt])
+  @@index([payoutId])
 }
 
 model PaymentReconciliationLog {
@@ -476,6 +482,50 @@ model HotelPaymentSettings {
   @@index([isEnabled])
 }
 
+/// Extrato de repasse de um hotel em um período (datas de check-in). Nunca guarda dado bancário.
+/// payoutAmountCents = grossAmountCents - platformFeeCents + refundAdjustmentCents e pode ser
+/// negativo (o hotel deve à LPH). providerFeeCents é informativo e não entra na conta.
+model HotelPayout {
+  id                    String                  @id @default(cuid())
+  hotelId               String
+  periodStart           DateTime                @db.Date
+  periodEnd             DateTime                @db.Date
+  grossAmountCents      Int
+  platformFeeCents      Int
+  providerFeeCents      Int
+  refundAdjustmentCents Int
+  payoutAmountCents     Int
+  status                HotelPayoutStatus       @default(pending)
+  paidAt                DateTime?
+  paidById              String?
+  reference             String?                 @db.VarChar(80)
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+  hotel                 Hotel                   @relation(fields: [hotelId], references: [id], onDelete: Restrict)
+  paidBy                User?                   @relation("HotelPayoutPaidBy", fields: [paidById], references: [id], onDelete: SetNull)
+  transactions          PaymentTransaction[]
+  adjustments           HotelPayoutAdjustment[]
+
+  @@unique([hotelId, periodStart, periodEnd])
+  @@index([hotelId])
+  @@index([status])
+}
+
+/// Ajuste de reembolso lançado em um extrato para uma transação já repassada (valor negativo).
+model HotelPayoutAdjustment {
+  id                   String             @id @default(cuid())
+  payoutId             String
+  paymentTransactionId String
+  amountCents          Int
+  reason               String             @db.VarChar(200)
+  createdAt            DateTime           @default(now())
+  payout               HotelPayout        @relation(fields: [payoutId], references: [id], onDelete: Restrict)
+  paymentTransaction   PaymentTransaction @relation(fields: [paymentTransactionId], references: [id], onDelete: Restrict)
+
+  @@unique([payoutId, paymentTransactionId])
+  @@index([paymentTransactionId])
+}
+
 model MarketingSubscriber {
   id              String    @id @default(cuid())
   email           String    @unique
@@ -538,4 +588,10 @@ enum PaymentStatus {
   cancelled
   refunded
   partially_refunded
+}
+
+enum HotelPayoutStatus {
+  pending
+  paid
+  cancelled
 }
