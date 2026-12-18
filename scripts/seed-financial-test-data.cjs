@@ -1,9 +1,11 @@
 const { PrismaClient } = require("@prisma/client");
 require("dotenv").config();
+const {
+  defaultPlatformFeeBasisPoints: DEFAULT_PLATFORM_FEE_BASIS_POINTS,
+} = require("../src/lib/finance/platform-fee-default.json");
 
 const prisma = new PrismaClient();
 const TEST_RECORDS = 36;
-const PLATFORM_FEE_BASIS_POINTS = 1000;
 const BASIS_POINTS = 10000;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const PAYMENT_METHODS = ["pix", "credit_card", "debit_card", "boleto"];
@@ -16,13 +18,13 @@ function addDays(date, days) {
   return toUtcDate(new Date(date.getTime() + days * MS_PER_DAY));
 }
 
-function calculateAmounts(grossAmountCents) {
-  const platformFeeCents = Math.floor(
-    (grossAmountCents * PLATFORM_FEE_BASIS_POINTS) / BASIS_POINTS
-  );
+// Mesma regra de src/lib/finance/payment-transactions.ts: comissão arredondada para baixo.
+function calculateAmounts(grossAmountCents, platformFeeBasisPoints) {
+  const platformFeeCents = Math.floor((grossAmountCents * platformFeeBasisPoints) / BASIS_POINTS);
 
   return {
     grossAmountCents,
+    platformFeeBasisPoints,
     platformFeeCents,
     hotelNetAmountCents: grossAmountCents - platformFeeCents,
   };
@@ -61,6 +63,11 @@ async function main() {
     select: {
       id: true,
       name: true,
+      paymentSettings: {
+        select: {
+          platformFeeBasisPoints: true,
+        },
+      },
       rooms: {
         where: {
           isActive: true,
@@ -106,7 +113,10 @@ async function main() {
     const checkOut = addDays(checkIn, nights);
     const paymentMethod = PAYMENT_METHODS[index % PAYMENT_METHODS.length];
     const providerPaymentId = `test_finance_${Date.now()}_${index}`;
-    const amounts = calculateAmounts(totalPriceCents);
+    const amounts = calculateAmounts(
+      totalPriceCents,
+      hotel.paymentSettings?.platformFeeBasisPoints ?? DEFAULT_PLATFORM_FEE_BASIS_POINTS
+    );
 
     const reservation = await prisma.reservation.create({
       data: {

@@ -6,7 +6,11 @@ import {
   createApiSuccessResponse,
   ValidationError,
 } from "@/lib/errors/app-error";
-import { calculatePaymentTransactionAmounts } from "@/lib/finance";
+import {
+  calculatePaymentTransactionAmounts,
+  getHotelPlatformFeeBasisPoints,
+  getPaymentTransactionCreateTestFlag,
+} from "@/lib/finance";
 import { prisma } from "@/lib/prisma";
 import {
   expirePendingReservations,
@@ -265,6 +269,7 @@ export async function POST(request: Request) {
         },
       });
 
+      const platformFeeBasisPoints = await getHotelPlatformFeeBasisPoints(transaction, hotelId);
       await transaction.paymentTransaction.create({
         data: {
           reservationId: createdReservation.id,
@@ -272,9 +277,10 @@ export async function POST(request: Request) {
           provider: "manual",
           paymentMethod: null,
           status: "pending",
-          ...calculatePaymentTransactionAmounts(totalPriceCents),
+          ...calculatePaymentTransactionAmounts(totalPriceCents, platformFeeBasisPoints),
           currency: "BRL",
           paidAt: null,
+          ...getPaymentTransactionCreateTestFlag(),
         },
       });
 
