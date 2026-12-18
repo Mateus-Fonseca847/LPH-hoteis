@@ -15,6 +15,7 @@ import { getHotelPageData } from "@/lib/hotel-data";
 import { getMercadoPagoCheckoutReturnNotice } from "@/lib/payments/checkout-return";
 import { parseBedsValue, ROOM_BED_OPTIONS } from "@/lib/room-options";
 import {
+  buildLphWhatsappUrlForHotel,
   DEFAULT_SOCIAL_IMAGE_ALT,
   DEFAULT_SOCIAL_IMAGE_PATH,
   SITE_NAME,
@@ -477,6 +478,14 @@ export default async function HotelPage({ params, searchParams }: HotelPageProps
                 </strong>
               </p>
             </div>
+            <a
+              className="card-cta-button hotel-contact-whatsapp"
+              href={buildLphWhatsappUrlForHotel(hotel.name)}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Falar com a LPH no WhatsApp
+            </a>
           </article>
         </section>
 
