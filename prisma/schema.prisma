@@ -363,23 +363,37 @@ model Reservation {
 }
 
 model PaymentTransaction {
-  id                  String          @id @default(cuid())
-  reservationId       String          @unique
-  hotelId             String
-  provider            PaymentProvider
-  providerPaymentId   String?         @unique
-  paymentMethod       String?
-  status              PaymentStatus
-  grossAmountCents    Int
-  platformFeeCents    Int
-  hotelNetAmountCents Int
-  currency            String          @default("BRL")
-  paidAt              DateTime?
-  isTestData          Boolean         @default(false)
-  createdAt           DateTime        @default(now())
-  updatedAt           DateTime        @updatedAt
-  reservation         Reservation     @relation(fields: [reservationId], references: [id], onDelete: Restrict)
-  hotel               Hotel           @relation(fields: [hotelId], references: [id], onDelete: Restrict)
+  id                       String          @id @default(cuid())
+  reservationId            String          @unique
+  hotelId                  String
+  provider                 PaymentProvider
+  providerPaymentId        String?         @unique
+  paymentMethod            String?
+  status                   PaymentStatus
+  grossAmountCents         Int
+  /// Taxa de comissão aplicada nesta transação, em pontos-base (1000 = 10%). Sem padrão aqui:
+  /// quem cria a transação precisa informar. As transações anteriores ao P2 receberam 1000, a
+  /// taxa fixa no código até então. O banco mantém DEFAULT 1000 até o código do P2a estar em
+  /// produção; a migration do P2b remove o padrão. CHECK 0..10000 na migration.
+  platformFeeBasisPoints   Int
+  platformFeeCents         Int
+  /// Valor a repassar ao hotel: bruto - comissão. É o único campo com esse significado; a taxa
+  /// do Mercado Pago não entra aqui (sai da parte da LPH). Reembolsos são descontados no extrato.
+  hotelNetAmountCents      Int
+  /// Taxa cobrada pelo Mercado Pago, quando a API informar. Só serve para a margem da LPH.
+  providerFeeCents         Int?
+  /// Total reembolsado ao hóspede. CHECK 0..grossAmountCents na migration.
+  refundedAmountCents      Int             @default(0)
+  /// Parte de refundedAmountCents já considerada em extratos de repasse.
+  /// CHECK 0..refundedAmountCents na migration.
+  refundSettledAmountCents Int             @default(0)
+  currency                 String          @default("BRL")
+  paidAt                   DateTime?
+  isTestData               Boolean         @default(false)
+  createdAt                DateTime        @default(now())
+  updatedAt                DateTime        @updatedAt
+  reservation              Reservation     @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  hotel                    Hotel           @relation(fields: [hotelId], references: [id], onDelete: Restrict)
 
   @@index([hotelId])
   @@index([provider])
@@ -442,18 +456,21 @@ model ReservationOperationLog {
 }
 
 model HotelPaymentSettings {
-  id                   String          @id @default(cuid())
-  hotelId              String          @unique
-  provider             PaymentProvider @default(manual)
-  isEnabled            Boolean         @default(false)
-  receiverLabel        String
-  publicKey            String?
-  encryptedAccessToken String?
-  pixKey               String?
-  payoutDocument       String?
-  createdAt            DateTime        @default(now())
-  updatedAt            DateTime        @updatedAt
-  hotel                Hotel           @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  id                     String          @id @default(cuid())
+  hotelId                String          @unique
+  provider               PaymentProvider @default(manual)
+  isEnabled              Boolean         @default(false)
+  receiverLabel          String
+  publicKey              String?
+  encryptedAccessToken   String?
+  pixKey                 String?
+  payoutDocument         String?
+  /// Comissão da LPH sobre o bruto, em pontos-base (1000 = 10%). CHECK 0..10000 na migration.
+  /// Hotel sem esta linha usa DEFAULT_PLATFORM_FEE_BASIS_POINTS (src/lib/finance/platform-fee.ts).
+  platformFeeBasisPoints Int             @default(1000)
+  createdAt              DateTime        @default(now())
+  updatedAt              DateTime        @updatedAt
+  hotel                  Hotel           @relation(fields: [hotelId], references: [id], onDelete: Cascade)
 
   @@index([provider])
   @@index([isEnabled])
@@ -519,4 +536,6 @@ enum PaymentStatus {
   paid
   payment_failed
   cancelled
+  refunded
+  partially_refunded
 }
