@@ -40,4 +40,26 @@ describeDatabase("Prisma migrations against PostgreSQL", () => {
       "_prisma_migrations",
     ]);
   });
+
+  it("does not keep card data columns on Reservation", async () => {
+    const cardDataColumns = [
+      "paymentObservation1",
+      "paymentObservation2",
+      "paymentObservation3",
+      "paymentCardBrand",
+    ];
+    const rows = await prisma.$queryRaw<Array<{ column_name: string }>>`
+      SELECT column_name
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'Reservation'
+    `;
+    const columnNames = rows.map((row) => row.column_name);
+
+    // Garante que a consulta olhou a tabela certa antes de afirmar a ausência.
+    expect(columnNames).toContain("paymentMethod");
+    for (const column of cardDataColumns) {
+      expect(columnNames).not.toContain(column);
+    }
+  });
 });
