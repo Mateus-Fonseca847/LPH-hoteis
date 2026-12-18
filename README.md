@@ -204,6 +204,8 @@ Variáveis aceitas:
 
 Stripe permanece apenas como legado em `/api/stripe/webhook`.
 
+Como a LPH recebe os pagamentos, calcula a comissão por hotel e monta o repasse pela data de check-in: [docs/pagamentos/recebimento-e-repasse.md](docs/pagamentos/recebimento-e-repasse.md).
+
 ## E-mails com Resend
 
 O envio de e-mails usa Resend quando:
