@@ -43,6 +43,8 @@ O deploy principal é Vercel + Neon PostgreSQL + Resend + Vercel Blob.
 
 Hotéis com `isPublished=false` não aparecem na home, busca, mapa ou página pública.
 
+As páginas públicas não mostram telefone nem WhatsApp dos hotéis; para a regra e onde cada contato aparece, veja [docs/produto/contato-dos-hoteis.md](docs/produto/contato-dos-hoteis.md).
+
 ## Funcionalidades Administrativas
 
 Rotas principais:
