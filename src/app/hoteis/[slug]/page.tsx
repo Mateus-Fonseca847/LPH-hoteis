@@ -115,7 +115,7 @@ function buildAccessibility(hotel: Awaited<ReturnType<typeof getHotelPageData>>)
     ? matched
     : [
         "Equipe disponível para orientar necessidades específicas antes da chegada.",
-        "Solicitações de acessibilidade podem ser alinhadas pelo WhatsApp do hotel.",
+        "Solicitações de acessibilidade podem ser alinhadas pelo WhatsApp da LPH.",
       ];
 }
 
@@ -141,8 +141,8 @@ function buildFaq(hotel: Awaited<ReturnType<typeof getHotelPageData>>) {
         : "As condições da reserva são informadas no momento da consulta de disponibilidade.",
     },
     {
-      question: "Como falar com a equipe do hotel?",
-      answer: `Você pode entrar em contato pelo telefone ${hotel.phone}, pelo e-mail ${hotel.email} ou pelo WhatsApp ${hotel.whatsapp}.`,
+      question: "Como tirar dúvidas antes de reservar?",
+      answer: `Antes de reservar, fale com a LPH pelo WhatsApp ou envie um e-mail para ${hotel.email}.`,
     },
   ];
 }
@@ -461,22 +461,20 @@ export default async function HotelPage({ params, searchParams }: HotelPageProps
             </div>
             <div className="hotel-contact-list">
               <p>
+                <span>Endereço</span>
+                <strong>{hotel.address}</strong>
+              </p>
+              <p>
                 <span>Cidade</span>
                 <strong>
                   {hotel.city}, {hotel.state}
                 </strong>
               </p>
               <p>
-                <span>Telefone</span>
-                <strong>{hotel.phone}</strong>
-              </p>
-              <p>
                 <span>E-mail</span>
-                <strong>{hotel.email}</strong>
-              </p>
-              <p>
-                <span>WhatsApp</span>
-                <strong>{hotel.whatsapp}</strong>
+                <strong>
+                  <a href={`mailto:${hotel.email}`}>{hotel.email}</a>
+                </strong>
               </p>
             </div>
           </article>
