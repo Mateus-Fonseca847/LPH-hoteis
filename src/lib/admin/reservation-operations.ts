@@ -3,6 +3,11 @@
 import { AuthorizationError, requireHotelAdminAccess } from "@/lib/auth/authorization";
 import { ConflictError, NotFoundError, ValidationError } from "@/lib/errors/app-error";
 import { calculatePaymentTransactionAmounts } from "@/lib/finance/payment-transactions";
+import {
+  getPaymentTransactionCreateTestFlag,
+  getPaymentTransactionUpdateTestFlag,
+  resolvePaymentTransactionFeeBasisPoints,
+} from "@/lib/finance/platform-fee";
 import { prisma } from "@/lib/prisma";
 import {
   closeUnpaidReservation,
@@ -347,7 +352,14 @@ export async function updatePendingReservationPaymentStatusManually(
       throw new ConflictError("Reserva não pode receber este status de pagamento neste estado.");
     }
 
-    const amounts = calculatePaymentTransactionAmounts(reservation.totalPriceCents);
+    const amounts = calculatePaymentTransactionAmounts(
+      reservation.totalPriceCents,
+      await resolvePaymentTransactionFeeBasisPoints(
+        transaction,
+        reservation.hotelId,
+        reservation.paymentTransaction
+      )
+    );
     await transaction.paymentTransaction.upsert({
       where: {
         reservationId: reservation.id,
@@ -362,12 +374,14 @@ export async function updatePendingReservationPaymentStatusManually(
         ...amounts,
         currency: reservation.currency,
         paidAt: null,
+        ...getPaymentTransactionCreateTestFlag(),
       },
       update: {
         providerPaymentId: reservation.providerPaymentId,
         paymentMethod: reservation.paymentMethod,
         status: input.nextPaymentStatus,
         paidAt: null,
+        ...getPaymentTransactionUpdateTestFlag(),
       },
     });
 
@@ -489,7 +503,14 @@ export async function rescheduleReservationManually(input: RescheduleReservation
   }
 
   const nextTotalPriceCents = reservation.nightlyPriceCents * nights;
-  const amounts = calculatePaymentTransactionAmounts(nextTotalPriceCents);
+  const amounts = calculatePaymentTransactionAmounts(
+    nextTotalPriceCents,
+    await resolvePaymentTransactionFeeBasisPoints(
+      prisma,
+      reservation.hotelId,
+      reservation.paymentTransaction
+    )
+  );
 
   await prisma.$transaction(async (transaction) => {
     const currentReservation = await transaction.reservation.findUnique({
@@ -594,6 +615,7 @@ export async function rescheduleReservationManually(input: RescheduleReservation
       },
       data: {
         ...amounts,
+        ...getPaymentTransactionUpdateTestFlag(),
       },
     });
 

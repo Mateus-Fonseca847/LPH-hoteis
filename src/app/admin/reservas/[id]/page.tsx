@@ -34,6 +34,8 @@ const paymentStatusLabels: Record<PaymentStatus, string> = {
   paid: "Pago",
   payment_failed: "Falhou",
   cancelled: "Cancelado",
+  refunded: "Reembolsado",
+  partially_refunded: "Reembolsado em parte",
 };
 
 const providerLabels: Record<PaymentProvider, string> = {

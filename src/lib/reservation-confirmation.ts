@@ -1,5 +1,10 @@
 import { ConflictError, ValidationError } from "@/lib/errors/app-error";
 import { calculatePaymentTransactionAmounts } from "@/lib/finance/payment-transactions";
+import {
+  getPaymentTransactionCreateTestFlag,
+  getPaymentTransactionUpdateTestFlag,
+  resolvePaymentTransactionFeeBasisPoints,
+} from "@/lib/finance/platform-fee";
 import { prisma } from "@/lib/prisma";
 import { isAwaitingPaymentExpired } from "@/lib/reservation-expiration";
 import { getStayDates } from "@/lib/stay-query";
@@ -122,6 +127,7 @@ export async function closeUnpaidReservation({
         paymentTransaction: {
           select: {
             status: true,
+            platformFeeBasisPoints: true,
           },
         },
       },
@@ -184,7 +190,14 @@ export async function closeUnpaidReservation({
         throw new ConflictError("Disponibilidade inconsistente para encerrar a reserva.");
       }
 
-      const amounts = calculatePaymentTransactionAmounts(reservation.totalPriceCents);
+      const amounts = calculatePaymentTransactionAmounts(
+        reservation.totalPriceCents,
+        await resolvePaymentTransactionFeeBasisPoints(
+          transaction,
+          reservation.hotelId,
+          reservation.paymentTransaction
+        )
+      );
       await transaction.paymentTransaction.upsert({
         where: {
           reservationId: reservation.id,
@@ -199,11 +212,13 @@ export async function closeUnpaidReservation({
           ...amounts,
           currency: reservation.currency,
           paidAt: null,
+          ...getPaymentTransactionCreateTestFlag(),
         },
         update: {
           providerPaymentId,
           status,
           paidAt: null,
+          ...getPaymentTransactionUpdateTestFlag(),
         },
       });
 
@@ -230,7 +245,14 @@ export async function closeUnpaidReservation({
     });
 
     if (reservationUpdate.count > 0) {
-      const amounts = calculatePaymentTransactionAmounts(reservation.totalPriceCents);
+      const amounts = calculatePaymentTransactionAmounts(
+        reservation.totalPriceCents,
+        await resolvePaymentTransactionFeeBasisPoints(
+          transaction,
+          reservation.hotelId,
+          reservation.paymentTransaction
+        )
+      );
       await transaction.paymentTransaction.upsert({
         where: {
           reservationId: reservation.id,
@@ -245,11 +267,13 @@ export async function closeUnpaidReservation({
           ...amounts,
           currency: reservation.currency,
           paidAt: null,
+          ...getPaymentTransactionCreateTestFlag(),
         },
         update: {
           providerPaymentId,
           status,
           paidAt: null,
+          ...getPaymentTransactionUpdateTestFlag(),
         },
       });
     }
@@ -287,6 +311,11 @@ export async function confirmPaidReservation({
         paymentMethod: true,
         totalPriceCents: true,
         currency: true,
+        paymentTransaction: {
+          select: {
+            platformFeeBasisPoints: true,
+          },
+        },
         room: {
           select: {
             isActive: true,
@@ -419,7 +448,14 @@ export async function confirmPaidReservation({
       };
     }
 
-    const amounts = calculatePaymentTransactionAmounts(reservation.totalPriceCents);
+    const amounts = calculatePaymentTransactionAmounts(
+      reservation.totalPriceCents,
+      await resolvePaymentTransactionFeeBasisPoints(
+        transaction,
+        reservation.hotelId,
+        reservation.paymentTransaction
+      )
+    );
     await transaction.paymentTransaction.upsert({
       where: {
         reservationId: reservation.id,
@@ -434,6 +470,7 @@ export async function confirmPaidReservation({
         ...amounts,
         currency: reservation.currency,
         paidAt,
+        ...getPaymentTransactionCreateTestFlag(),
       },
       update: {
         providerPaymentId,
@@ -442,6 +479,7 @@ export async function confirmPaidReservation({
         ...amounts,
         currency: reservation.currency,
         paidAt,
+        ...getPaymentTransactionUpdateTestFlag(),
       },
     });
 

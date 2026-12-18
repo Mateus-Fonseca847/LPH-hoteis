@@ -34,6 +34,9 @@ vi.mock("@/lib/prisma", () => ({
     paymentTransaction: {
       updateMany: vi.fn(),
     },
+    hotelPaymentSettings: {
+      findUnique: vi.fn(),
+    },
     reservationOperationLog: {
       create: vi.fn(),
     },
@@ -142,6 +145,7 @@ describe("reservation admin operations", () => {
     vi.mocked(prisma.reservation.update).mockReset();
     vi.mocked(prisma.$transaction).mockReset();
     vi.mocked(prisma.reservationOperationLog.create).mockReset();
+    vi.mocked(prisma.hotelPaymentSettings.findUnique).mockReset().mockResolvedValue(null);
     vi.mocked(closeUnpaidReservation).mockReset();
     vi.mocked(confirmPaidReservation).mockReset();
     vi.mocked(releaseReservationAvailability).mockReset();
@@ -245,6 +249,9 @@ describe("reservation admin operations", () => {
       },
       paymentTransaction: {
         upsert: vi.fn().mockResolvedValue({ id: "payment-1" }),
+      },
+      hotelPaymentSettings: {
+        findUnique: vi.fn().mockResolvedValue(null),
       },
       reservationOperationLog: {
         create: vi.fn().mockResolvedValue({ id: "log-1" }),
@@ -523,6 +530,41 @@ describe("reservation admin operations", () => {
         reason: "Hóspede solicitou novas datas",
       })
     ).rejects.toBeInstanceOf(ConflictError);
+  });
+
+  it("remarcação recalcula a transação com a taxa gravada nela", async () => {
+    // A transação foi criada com 12,5%; o hotel passou a cobrar 10% depois.
+    vi.mocked(prisma.hotelPaymentSettings.findUnique).mockResolvedValue({
+      platformFeeBasisPoints: 1000,
+    } as never);
+    mockReservation({
+      paymentTransaction: {
+        status: "paid",
+        grossAmountCents: 60000,
+        platformFeeBasisPoints: 1250,
+      },
+    });
+    const tx = mockRescheduleTransaction({ holdCount: 3 });
+
+    await expect(
+      rescheduleReservationManually({
+        reservationId: "reservation-1",
+        userId: "user-1",
+        checkIn: "2099-02-05",
+        checkOut: "2099-02-08",
+        reason: "Hóspede pediu mais uma noite",
+      })
+    ).resolves.toEqual({ status: "rescheduled" });
+
+    expect(tx.paymentTransaction.updateMany).toHaveBeenCalledWith({
+      where: { reservationId: "reservation-1" },
+      data: expect.objectContaining({
+        grossAmountCents: 90000,
+        platformFeeBasisPoints: 1250,
+        platformFeeCents: 11250,
+        hotelNetAmountCents: 78750,
+      }),
+    });
   });
 
   it("impede remarcacao por admin sem permissao", async () => {

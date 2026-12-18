@@ -62,4 +62,131 @@ describeDatabase("Prisma migrations against PostgreSQL", () => {
       expect(columnNames).not.toContain(column);
     }
   });
+
+  it("adds hotel commission and refund columns to existing tables", async () => {
+    const rows = await prisma.$queryRaw<
+      Array<{
+        table_name: string;
+        column_name: string;
+        is_nullable: string;
+        column_default: string | null;
+      }>
+    >`
+      SELECT table_name, column_name, is_nullable, column_default
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND (
+          (table_name = 'HotelPaymentSettings' AND column_name = 'platformFeeBasisPoints')
+          OR (
+            table_name = 'PaymentTransaction'
+            AND column_name IN (
+              'platformFeeBasisPoints',
+              'providerFeeCents',
+              'refundedAmountCents',
+              'refundSettledAmountCents'
+            )
+          )
+        )
+      ORDER BY table_name, column_name
+    `;
+
+    expect(rows).toEqual([
+      {
+        table_name: "HotelPaymentSettings",
+        column_name: "platformFeeBasisPoints",
+        is_nullable: "NO",
+        column_default: "1000",
+      },
+      // O padrão fica até o código do P2a estar em produção; o P2b o remove.
+      {
+        table_name: "PaymentTransaction",
+        column_name: "platformFeeBasisPoints",
+        is_nullable: "NO",
+        column_default: "1000",
+      },
+      {
+        table_name: "PaymentTransaction",
+        column_name: "providerFeeCents",
+        is_nullable: "YES",
+        column_default: null,
+      },
+      {
+        table_name: "PaymentTransaction",
+        column_name: "refundSettledAmountCents",
+        is_nullable: "NO",
+        column_default: "0",
+      },
+      {
+        table_name: "PaymentTransaction",
+        column_name: "refundedAmountCents",
+        is_nullable: "NO",
+        column_default: "0",
+      },
+    ]);
+  });
+
+  it("adds refund payment statuses", async () => {
+    const rows = await prisma.$queryRaw<Array<{ type_name: string; label: string }>>`
+      SELECT t.typname AS type_name, e.enumlabel AS label
+      FROM pg_type t
+      JOIN pg_enum e ON e.enumtypid = t.oid
+      WHERE t.typname = 'PaymentStatus'
+      ORDER BY t.typname, e.enumsortorder
+    `;
+    const labelsByType = (typeName: string) =>
+      rows.filter((row) => row.type_name === typeName).map((row) => row.label);
+
+    expect(labelsByType("PaymentStatus")).toEqual([
+      "pending",
+      "awaiting_payment",
+      "paid",
+      "payment_failed",
+      "cancelled",
+      "refunded",
+      "partially_refunded",
+    ]);
+  });
+
+  // Os CHECKs rodam antes das chaves estrangeiras: os INSERTs abaixo falham no CHECK e nada
+  // é gravado. Os ids não existem de propósito.
+  it.each([
+    [
+      "HotelPaymentSettings_platformFeeBasisPoints_check",
+      `INSERT INTO "HotelPaymentSettings" ("id", "hotelId", "receiverLabel", "platformFeeBasisPoints", "updatedAt")
+       VALUES ('check-test', 'hotel-inexistente', 'teste', 10001, now())`,
+    ],
+    [
+      "PaymentTransaction_platformFeeBasisPoints_check",
+      `INSERT INTO "PaymentTransaction" ("id", "reservationId", "hotelId", "provider", "status",
+         "grossAmountCents", "platformFeeBasisPoints", "platformFeeCents", "hotelNetAmountCents", "updatedAt")
+       VALUES ('check-test', 'reserva-inexistente', 'hotel-inexistente', 'manual', 'paid',
+         1000, -1, 0, 1000, now())`,
+    ],
+    [
+      "PaymentTransaction_refundedAmountCents_check",
+      `INSERT INTO "PaymentTransaction" ("id", "reservationId", "hotelId", "provider", "status",
+         "grossAmountCents", "platformFeeBasisPoints", "platformFeeCents", "hotelNetAmountCents",
+         "refundedAmountCents", "updatedAt")
+       VALUES ('check-test', 'reserva-inexistente', 'hotel-inexistente', 'manual', 'paid',
+         1000, 1000, 100, 900, 1001, now())`,
+    ],
+    [
+      "PaymentTransaction_refundSettledAmountCents_check",
+      `INSERT INTO "PaymentTransaction" ("id", "reservationId", "hotelId", "provider", "status",
+         "grossAmountCents", "platformFeeBasisPoints", "platformFeeCents", "hotelNetAmountCents",
+         "refundedAmountCents", "refundSettledAmountCents", "updatedAt")
+       VALUES ('check-test', 'reserva-inexistente', 'hotel-inexistente', 'manual', 'paid',
+         1000, 1000, 100, 900, 100, 200, now())`,
+    ],
+    [
+      "PaymentTransaction_providerFeeCents_check",
+      `INSERT INTO "PaymentTransaction" ("id", "reservationId", "hotelId", "provider", "status",
+         "grossAmountCents", "platformFeeBasisPoints", "platformFeeCents", "hotelNetAmountCents",
+         "providerFeeCents", "updatedAt")
+       VALUES ('check-test', 'reserva-inexistente', 'hotel-inexistente', 'manual', 'paid',
+         1000, 1000, 100, 900, -1, now())`,
+    ],
+  ])("enforces %s", async (constraintName, sql) => {
+    await expect(prisma.$executeRawUnsafe(sql)).rejects.toThrow(constraintName);
+  });
 });
