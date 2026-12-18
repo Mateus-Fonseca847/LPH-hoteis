@@ -63,7 +63,7 @@ describeDatabase("Prisma migrations against PostgreSQL", () => {
     }
   });
 
-  it("adds hotel commission and refund columns to existing tables", async () => {
+  it("adds hotel commission, refund and payout columns to existing tables", async () => {
     const rows = await prisma.$queryRaw<
       Array<{
         table_name: string;
@@ -83,7 +83,8 @@ describeDatabase("Prisma migrations against PostgreSQL", () => {
               'platformFeeBasisPoints',
               'providerFeeCents',
               'refundedAmountCents',
-              'refundSettledAmountCents'
+              'refundSettledAmountCents',
+              'payoutId'
             )
           )
         )
@@ -97,12 +98,18 @@ describeDatabase("Prisma migrations against PostgreSQL", () => {
         is_nullable: "NO",
         column_default: "1000",
       },
-      // O padrão fica até o código do P2a estar em produção; o P2b o remove.
+      {
+        table_name: "PaymentTransaction",
+        column_name: "payoutId",
+        is_nullable: "YES",
+        column_default: null,
+      },
+      // Sem padrão: toda transação nova precisa informar a taxa.
       {
         table_name: "PaymentTransaction",
         column_name: "platformFeeBasisPoints",
         is_nullable: "NO",
-        column_default: "1000",
+        column_default: null,
       },
       {
         table_name: "PaymentTransaction",
@@ -125,12 +132,12 @@ describeDatabase("Prisma migrations against PostgreSQL", () => {
     ]);
   });
 
-  it("adds refund payment statuses", async () => {
+  it("adds refund payment statuses and the payout status enum", async () => {
     const rows = await prisma.$queryRaw<Array<{ type_name: string; label: string }>>`
       SELECT t.typname AS type_name, e.enumlabel AS label
       FROM pg_type t
       JOIN pg_enum e ON e.enumtypid = t.oid
-      WHERE t.typname = 'PaymentStatus'
+      WHERE t.typname IN ('PaymentStatus', 'HotelPayoutStatus')
       ORDER BY t.typname, e.enumsortorder
     `;
     const labelsByType = (typeName: string) =>
@@ -145,6 +152,42 @@ describeDatabase("Prisma migrations against PostgreSQL", () => {
       "refunded",
       "partially_refunded",
     ]);
+    expect(labelsByType("HotelPayoutStatus")).toEqual(["pending", "paid", "cancelled"]);
+  });
+
+  it("creates the payout tables", async () => {
+    const rows = await prisma.$queryRaw<Array<{ table_name: string; column_name: string }>>`
+      SELECT table_name, column_name
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name IN ('HotelPayout', 'HotelPayoutAdjustment')
+      ORDER BY table_name, column_name
+    `;
+    const columnsOf = (tableName: string) =>
+      rows.filter((row) => row.table_name === tableName).map((row) => row.column_name);
+
+    expect(columnsOf("HotelPayout")).toEqual(
+      [
+        "createdAt",
+        "grossAmountCents",
+        "hotelId",
+        "id",
+        "paidAt",
+        "paidById",
+        "payoutAmountCents",
+        "periodEnd",
+        "periodStart",
+        "platformFeeCents",
+        "providerFeeCents",
+        "reference",
+        "refundAdjustmentCents",
+        "status",
+        "updatedAt",
+      ].sort()
+    );
+    expect(columnsOf("HotelPayoutAdjustment")).toEqual(
+      ["amountCents", "createdAt", "id", "paymentTransactionId", "payoutId", "reason"].sort()
+    );
   });
 
   // Os CHECKs rodam antes das chaves estrangeiras: os INSERTs abaixo falham no CHECK e nada
@@ -185,6 +228,25 @@ describeDatabase("Prisma migrations against PostgreSQL", () => {
          "providerFeeCents", "updatedAt")
        VALUES ('check-test', 'reserva-inexistente', 'hotel-inexistente', 'manual', 'paid',
          1000, 1000, 100, 900, -1, now())`,
+    ],
+    [
+      "HotelPayout_period_check",
+      `INSERT INTO "HotelPayout" ("id", "hotelId", "periodStart", "periodEnd", "grossAmountCents",
+         "platformFeeCents", "providerFeeCents", "refundAdjustmentCents", "payoutAmountCents", "updatedAt")
+       VALUES ('check-test', 'hotel-inexistente', '2026-12-15', '2026-12-01', 0, 0, 0, 0, 0, now())`,
+    ],
+    [
+      "HotelPayout_paidAt_check",
+      `INSERT INTO "HotelPayout" ("id", "hotelId", "periodStart", "periodEnd", "grossAmountCents",
+         "platformFeeCents", "providerFeeCents", "refundAdjustmentCents", "payoutAmountCents",
+         "status", "updatedAt")
+       VALUES ('check-test', 'hotel-inexistente', '2026-12-01', '2026-12-15', 0, 0, 0, 0, 0,
+         'paid', now())`,
+    ],
+    [
+      "HotelPayoutAdjustment_amountCents_check",
+      `INSERT INTO "HotelPayoutAdjustment" ("id", "payoutId", "paymentTransactionId", "amountCents", "reason")
+       VALUES ('check-test', 'extrato-inexistente', 'transacao-inexistente', 0, 'teste')`,
     ],
   ])("enforces %s", async (constraintName, sql) => {
     await expect(prisma.$executeRawUnsafe(sql)).rejects.toThrow(constraintName);

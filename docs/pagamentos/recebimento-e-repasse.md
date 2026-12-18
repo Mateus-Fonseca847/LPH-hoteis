@@ -85,7 +85,8 @@ A taxa do Mercado Pago **nunca** reduz o repasse ao hotel.
 O padrão de 10% está num único ponto do código,
 `src/lib/finance/platform-fee-default.json`, lido por
 `src/lib/finance/platform-fee.ts` e pelo script de dados de teste. O banco
-repete o 1000 só no `DEFAULT` das colunas.
+repete o 1000 só no `DEFAULT` de `HotelPaymentSettings.platformFeeBasisPoints`
+(e, até a migration do P2b, no de `PaymentTransaction.platformFeeBasisPoints`).
 
 As transações que existiam antes do P2 receberam `platformFeeBasisPoints =
 1000`, porque essa era a taxa fixa no código até então. Nenhum valor já
@@ -314,11 +315,18 @@ migration como falha. Não tente de novo antes de entender o erro.
 
 ### 4. Depois, o P2b
 
-1. O código do P2a está em produção.
-2. Roda a migration do P2b, que cria as tabelas do extrato e tira o
-   `DEFAULT 1000` de `PaymentTransaction.platformFeeBasisPoints`. A partir
-   daí, toda transação nova precisa informar a taxa.
-3. Faz o deploy do código do P2b.
+A migration do P2b, `20261218130000_extrato_de_repasse`, cria as tabelas do
+extrato e tira o `DEFAULT 1000` de `PaymentTransaction.platformFeeBasisPoints`.
+Sem esse padrão, o banco deixa de completar a taxa: o código antigo, que não a
+informa, deixaria de criar transações. Por isso a ordem é:
+
+1. Confira que o código do P2a está em produção. O deploy atual na Vercel
+   precisa incluir o PR do P2a.
+2. Rode a migration do P2b, com o mesmo procedimento do item 2 (primeiro no
+   Preview) e do item 3. No `npx prisma migrate status`, a única pendente deve
+   ser `20261218130000_extrato_de_repasse`.
+3. Faça o deploy do código do P2b. O código do P2a continua funcionando
+   depois da migration, porque já informa a taxa em toda transação.
 
 ## Rollback
 

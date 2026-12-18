@@ -13,6 +13,12 @@ export {
   resolvePaymentTransactionFeeBasisPoints,
 } from "@/lib/finance/platform-fee";
 export {
+  buildHotelPayoutStatement,
+  getSaoPauloBusinessDate,
+  type HotelPayoutStatement,
+  type PayoutCandidateTransaction,
+} from "@/lib/finance/payouts";
+export {
   formatFinanceAmountInBRL,
   getFinanceDashboardMetrics,
   toFinanceAmount,

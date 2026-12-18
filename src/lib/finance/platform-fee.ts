@@ -6,7 +6,7 @@ export const BASIS_POINTS = 10000;
 /**
  * Comissão padrão da LPH sobre o bruto, em pontos-base (1000 = 10%). É o único ponto do
  * código com esse valor: o JSON também é lido pelo scripts/seed-financial-test-data.cjs.
- * O banco repete o 1000 só nos DEFAULT das colunas platformFeeBasisPoints.
+ * O banco repete o 1000 só no DEFAULT de HotelPaymentSettings.platformFeeBasisPoints.
  */
 export const DEFAULT_PLATFORM_FEE_BASIS_POINTS: number =
   platformFeeDefault.defaultPlatformFeeBasisPoints;
