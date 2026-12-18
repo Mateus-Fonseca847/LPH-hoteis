@@ -30,7 +30,8 @@ export const EMPTY_RATE_FORM: RateFormValues = {
   endDate: "",
   minNights: "1",
   maxGuests: "2",
-  refundable: false,
+  // Tarifa nova nasce reembolsável; a regra de tarifa não reembolsável é uma escolha explícita.
+  refundable: true,
   breakfastIncluded: false,
   isActive: true,
 };
