@@ -45,6 +45,8 @@ Hotéis com `isPublished=false` não aparecem na home, busca, mapa ou página p�
 
 As páginas públicas não mostram telefone nem WhatsApp dos hotéis; para a regra e onde cada contato aparece, veja [docs/produto/contato-dos-hoteis.md](docs/produto/contato-dos-hoteis.md).
 
+A política de cancelamento é única para todos os hotéis e fica gravada em cada reserva; para a tabela, a contagem dos dias e como mudar a política, veja [docs/produto/politica-de-cancelamento.md](docs/produto/politica-de-cancelamento.md).
+
 ## Funcionalidades Administrativas
 
 Rotas principais:
