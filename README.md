@@ -249,6 +249,8 @@ npm run prisma:migrate:deploy
 
 Não use `prisma db push` em staging ou produção.
 
+Para aplicar em produção a migration que apaga os dados de cartão antigos, siga [docs/operations/purga-dados-cartao.md](docs/operations/purga-dados-cartao.md).
+
 ## Deploy na Vercel
 
 Fluxo recomendado:
