@@ -318,10 +318,6 @@ model Reservation {
   guestEmail                String
   guestPhone                String
   guestDocument             String?
-  paymentObservation1       String?                    @db.Text
-  paymentObservation2       String?                    @db.Text
-  paymentObservation3       String?                    @db.Text
-  paymentCardBrand          String?
   checkIn                   DateTime
   checkOut                  DateTime
   adults                    Int
@@ -355,7 +351,6 @@ model Reservation {
   @@index([status])
   @@index([paymentProvider])
   @@index([paymentMethod])
-  @@index([paymentCardBrand])
   @@index([paymentStatus])
   @@index([expiresAt])
   @@index([expiredAt])
