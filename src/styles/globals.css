@@ -8159,6 +8159,20 @@ a.booking-page-link {
   color: rgba(255, 255, 255, 0.66);
 }
 
+.hotel-content-card--dark .hotel-contact-list a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.hotel-contact-whatsapp {
+  margin-top: 22px;
+}
+
+.hotel-content-card--dark .hotel-contact-whatsapp {
+  background: var(--surface);
+  color: var(--brand);
+}
+
 .hotel-list {
   margin: 0;
   padding: 0;

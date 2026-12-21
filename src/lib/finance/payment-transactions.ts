@@ -1,3 +1,10 @@
+import {
+  assertValidPlatformFeeBasisPoints,
+  BASIS_POINTS,
+  getPaymentTransactionCreateTestFlag,
+  getPaymentTransactionUpdateTestFlag,
+  resolvePaymentTransactionFeeBasisPoints,
+} from "@/lib/finance/platform-fee";
 import { prisma } from "@/lib/prisma";
 
 type InitialPaymentTransactionStatus =
@@ -7,22 +14,58 @@ type InitialPaymentTransactionStatus =
   | "payment_failed"
   | "cancelled";
 
-const PLATFORM_FEE_BASIS_POINTS = 1000;
-const BASIS_POINTS = 10000;
-
-export function calculatePaymentTransactionAmounts(grossAmountCents: number) {
+/**
+ * Comissão e repasse de uma transação.
+ * Arredondamento: comissão = floor(bruto × pontos-base / 10000), ou seja, arredondada para
+ * baixo no centavo (a favor do hotel); repasse ao hotel = bruto - comissão. A taxa do
+ * Mercado Pago não entra aqui: ela sai da parte da LPH.
+ */
+export function calculatePaymentTransactionAmounts(
+  grossAmountCents: number,
+  platformFeeBasisPoints: number
+) {
   if (!Number.isInteger(grossAmountCents) || grossAmountCents < 0) {
     throw new Error("Valor bruto da transação inválido.");
   }
 
-  const platformFeeCents = Math.floor(
-    (grossAmountCents * PLATFORM_FEE_BASIS_POINTS) / BASIS_POINTS
-  );
+  assertValidPlatformFeeBasisPoints(platformFeeBasisPoints);
+
+  const platformFeeCents = Math.floor((grossAmountCents * platformFeeBasisPoints) / BASIS_POINTS);
 
   return {
     grossAmountCents,
+    platformFeeBasisPoints,
     platformFeeCents,
     hotelNetAmountCents: grossAmountCents - platformFeeCents,
+  };
+}
+
+/**
+ * Reembolso proporcional: a comissão incide sobre o valor retido (bruto - reembolsado), com a
+ * mesma regra de arredondamento, e o hotel recebe o valor retido menos essa comissão.
+ */
+export function calculateRetainedAmounts(
+  grossAmountCents: number,
+  refundedAmountCents: number,
+  platformFeeBasisPoints: number
+) {
+  if (
+    !Number.isInteger(refundedAmountCents) ||
+    refundedAmountCents < 0 ||
+    refundedAmountCents > grossAmountCents
+  ) {
+    throw new Error("Valor reembolsado da transação inválido.");
+  }
+
+  const amounts = calculatePaymentTransactionAmounts(
+    grossAmountCents - refundedAmountCents,
+    platformFeeBasisPoints
+  );
+
+  return {
+    retainedAmountCents: amounts.grossAmountCents,
+    platformFeeCents: amounts.platformFeeCents,
+    payoutAmountCents: amounts.hotelNetAmountCents,
   };
 }
 
@@ -41,6 +84,11 @@ export async function upsertPaidPaymentTransactionForReservation(reservationId: 
       totalPriceCents: true,
       currency: true,
       paidAt: true,
+      paymentTransaction: {
+        select: {
+          platformFeeBasisPoints: true,
+        },
+      },
     },
   });
 
@@ -48,7 +96,14 @@ export async function upsertPaidPaymentTransactionForReservation(reservationId: 
     return null;
   }
 
-  const amounts = calculatePaymentTransactionAmounts(reservation.totalPriceCents);
+  const amounts = calculatePaymentTransactionAmounts(
+    reservation.totalPriceCents,
+    await resolvePaymentTransactionFeeBasisPoints(
+      prisma,
+      reservation.hotelId,
+      reservation.paymentTransaction
+    )
+  );
   const paidAt = reservation.paidAt ?? new Date();
 
   return prisma.paymentTransaction.upsert({
@@ -65,6 +120,7 @@ export async function upsertPaidPaymentTransactionForReservation(reservationId: 
       ...amounts,
       currency: reservation.currency,
       paidAt,
+      ...getPaymentTransactionCreateTestFlag(),
     },
     update: {
       hotelId: reservation.hotelId,
@@ -75,6 +131,7 @@ export async function upsertPaidPaymentTransactionForReservation(reservationId: 
       ...amounts,
       currency: reservation.currency,
       paidAt,
+      ...getPaymentTransactionUpdateTestFlag(),
     },
   });
 }
@@ -96,6 +153,11 @@ export async function upsertInitialPaymentTransactionForReservation(
       paymentMethod: true,
       totalPriceCents: true,
       currency: true,
+      paymentTransaction: {
+        select: {
+          platformFeeBasisPoints: true,
+        },
+      },
     },
   });
 
@@ -103,7 +165,14 @@ export async function upsertInitialPaymentTransactionForReservation(
     return null;
   }
 
-  const amounts = calculatePaymentTransactionAmounts(reservation.totalPriceCents);
+  const amounts = calculatePaymentTransactionAmounts(
+    reservation.totalPriceCents,
+    await resolvePaymentTransactionFeeBasisPoints(
+      prisma,
+      reservation.hotelId,
+      reservation.paymentTransaction
+    )
+  );
   const resolvedProviderPaymentId = providerPaymentId ?? reservation.providerPaymentId;
 
   return prisma.paymentTransaction.upsert({
@@ -120,6 +189,7 @@ export async function upsertInitialPaymentTransactionForReservation(
       ...amounts,
       currency: reservation.currency,
       paidAt: null,
+      ...getPaymentTransactionCreateTestFlag(),
     },
     update: {
       hotelId: reservation.hotelId,
@@ -130,6 +200,7 @@ export async function upsertInitialPaymentTransactionForReservation(
       ...amounts,
       currency: reservation.currency,
       paidAt: null,
+      ...getPaymentTransactionUpdateTestFlag(),
     },
   });
 }

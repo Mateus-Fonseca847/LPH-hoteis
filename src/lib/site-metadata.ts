@@ -13,6 +13,20 @@ export const SITE_KEYWORDS = [
   "experiências de viagem",
 ];
 
+// WhatsApp da LPH, só dígitos (DDI + DDD + número). Único lugar com esse número:
+// o card de contato dos hotéis e o rodapé usam esta constante.
+// Para trocar, veja docs/produto/contato-dos-hoteis.md.
+export const LPH_WHATSAPP_NUMBER = "5524981128252";
+
+export function getLphWhatsappUrl(message?: string) {
+  const url = `https://wa.me/${LPH_WHATSAPP_NUMBER}`;
+  return message ? `${url}?text=${encodeURIComponent(message)}` : url;
+}
+
+export function buildLphWhatsappUrlForHotel(hotelName: string) {
+  return getLphWhatsappUrl(`Olá! Tenho uma dúvida sobre o ${hotelName}.`);
+}
+
 export function getSiteUrl() {
   const configuredUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
 

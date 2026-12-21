@@ -6,7 +6,12 @@ import {
   createApiSuccessResponse,
   ValidationError,
 } from "@/lib/errors/app-error";
-import { calculatePaymentTransactionAmounts } from "@/lib/finance";
+import {
+  calculatePaymentTransactionAmounts,
+  getHotelPlatformFeeBasisPoints,
+  getPaymentTransactionCreateTestFlag,
+} from "@/lib/finance";
+import { CURRENT_CANCELLATION_POLICY_VERSION } from "@/lib/cancellation-policy";
 import { prisma } from "@/lib/prisma";
 import {
   expirePendingReservations,
@@ -163,6 +168,9 @@ export async function POST(request: Request) {
     const fallbackNightlyPriceCents = Math.round(Number(room.priceFrom) * 100);
     const nightlyPriceCents = priceEstimate?.nightlyPriceCents ?? fallbackNightlyPriceCents;
     const totalPriceCents = priceEstimate?.totalPriceCents ?? nightlyPriceCents * nights;
+    // Cópia da marcação da tarifa escolhida. Sem tarifa compatível (preço "a partir de" do
+    // quarto), nenhuma tarifa foi marcada como não reembolsável.
+    const rateRefundableAtBooking = priceEstimate?.refundable ?? true;
 
     if (!Number.isInteger(nightlyPriceCents) || nightlyPriceCents <= 0) {
       throw new ValidationError("Não foi possível calcular o valor da reserva.");
@@ -257,6 +265,8 @@ export async function POST(request: Request) {
           paymentStatus: "pending",
           expiresAt: getBookingPaymentExpiresAt(),
           availabilityHeld: true,
+          cancellationPolicyVersion: CURRENT_CANCELLATION_POLICY_VERSION,
+          rateRefundableAtBooking,
         },
         select: {
           id: true,
@@ -265,6 +275,7 @@ export async function POST(request: Request) {
         },
       });
 
+      const platformFeeBasisPoints = await getHotelPlatformFeeBasisPoints(transaction, hotelId);
       await transaction.paymentTransaction.create({
         data: {
           reservationId: createdReservation.id,
@@ -272,9 +283,10 @@ export async function POST(request: Request) {
           provider: "manual",
           paymentMethod: null,
           status: "pending",
-          ...calculatePaymentTransactionAmounts(totalPriceCents),
+          ...calculatePaymentTransactionAmounts(totalPriceCents, platformFeeBasisPoints),
           currency: "BRL",
           paidAt: null,
+          ...getPaymentTransactionCreateTestFlag(),
         },
       });
 
@@ -297,6 +309,8 @@ export async function POST(request: Request) {
       nightlyPriceCents,
       totalPriceCents,
       reservationId: reservation.id,
+      cancellationPolicyVersion: CURRENT_CANCELLATION_POLICY_VERSION,
+      rateRefundableAtBooking,
     });
 
     await sendGuestReservationEmail({
@@ -315,6 +329,8 @@ export async function POST(request: Request) {
       nightlyPriceCents,
       totalPriceCents,
       reservationId: reservation.id,
+      cancellationPolicyVersion: CURRENT_CANCELLATION_POLICY_VERSION,
+      rateRefundableAtBooking,
     });
 
     return createApiSuccessResponse(

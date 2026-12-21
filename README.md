@@ -43,6 +43,10 @@ O deploy principal é Vercel + Neon PostgreSQL + Resend + Vercel Blob.
 
 Hotéis com `isPublished=false` não aparecem na home, busca, mapa ou página pública.
 
+As páginas públicas não mostram telefone nem WhatsApp dos hotéis; para a regra e onde cada contato aparece, veja [docs/produto/contato-dos-hoteis.md](docs/produto/contato-dos-hoteis.md).
+
+A política de cancelamento é única para todos os hotéis e fica gravada em cada reserva; para a tabela, a contagem dos dias e como mudar a política, veja [docs/produto/politica-de-cancelamento.md](docs/produto/politica-de-cancelamento.md).
+
 ## Funcionalidades Administrativas
 
 Rotas principais:
@@ -201,6 +205,8 @@ Variáveis aceitas:
 `PaymentProvider.manual` existe para compatibilidade e operação administrativa, mas o checkout online real usa Mercado Pago.
 
 Stripe permanece apenas como legado em `/api/stripe/webhook`.
+
+Como a LPH recebe os pagamentos, calcula a comissão por hotel e monta o repasse pela data de check-in: [docs/pagamentos/recebimento-e-repasse.md](docs/pagamentos/recebimento-e-repasse.md).
 
 ## E-mails com Resend
 

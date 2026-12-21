@@ -34,6 +34,9 @@ vi.mock("@/lib/prisma", () => ({
     paymentTransaction: {
       updateMany: vi.fn(),
     },
+    hotelPaymentSettings: {
+      findUnique: vi.fn(),
+    },
     reservationOperationLog: {
       create: vi.fn(),
     },
@@ -142,6 +145,7 @@ describe("reservation admin operations", () => {
     vi.mocked(prisma.reservation.update).mockReset();
     vi.mocked(prisma.$transaction).mockReset();
     vi.mocked(prisma.reservationOperationLog.create).mockReset();
+    vi.mocked(prisma.hotelPaymentSettings.findUnique).mockReset().mockResolvedValue(null);
     vi.mocked(closeUnpaidReservation).mockReset();
     vi.mocked(confirmPaidReservation).mockReset();
     vi.mocked(releaseReservationAvailability).mockReset();
@@ -245,6 +249,9 @@ describe("reservation admin operations", () => {
       },
       paymentTransaction: {
         upsert: vi.fn().mockResolvedValue({ id: "payment-1" }),
+      },
+      hotelPaymentSettings: {
+        findUnique: vi.fn().mockResolvedValue(null),
       },
       reservationOperationLog: {
         create: vi.fn().mockResolvedValue({ id: "log-1" }),
@@ -523,6 +530,92 @@ describe("reservation admin operations", () => {
         reason: "Hóspede solicitou novas datas",
       })
     ).rejects.toBeInstanceOf(ConflictError);
+  });
+
+  it("remarcação antes do extrato recalcula a transação com a taxa gravada nela", async () => {
+    // A transação foi criada com 12,5%; o hotel passou a cobrar 10% depois.
+    vi.mocked(prisma.hotelPaymentSettings.findUnique).mockResolvedValue({
+      platformFeeBasisPoints: 1000,
+    } as never);
+    mockReservation({
+      paymentTransaction: {
+        status: "paid",
+        grossAmountCents: 60000,
+        platformFeeBasisPoints: 1250,
+        payoutId: null,
+        payout: null,
+      },
+    });
+    const tx = mockRescheduleTransaction({ holdCount: 3 });
+
+    await expect(
+      rescheduleReservationManually({
+        reservationId: "reservation-1",
+        userId: "user-1",
+        checkIn: "2099-02-05",
+        checkOut: "2099-02-08",
+        reason: "Hóspede pediu mais uma noite",
+      })
+    ).resolves.toEqual({ status: "rescheduled" });
+
+    expect(tx.paymentTransaction.updateMany).toHaveBeenCalledWith({
+      where: { reservationId: "reservation-1" },
+      data: expect.objectContaining({
+        grossAmountCents: 90000,
+        platformFeeBasisPoints: 1250,
+        platformFeeCents: 11250,
+        hotelNetAmountCents: 78750,
+      }),
+    });
+  });
+
+  it("depois de extrato pago, remarcação que muda o valor é recusada", async () => {
+    mockReservation({
+      paymentTransaction: {
+        status: "paid",
+        grossAmountCents: 60000,
+        platformFeeBasisPoints: 1000,
+        payoutId: "payout-1",
+        payout: { status: "paid" },
+      },
+    });
+
+    await expect(
+      rescheduleReservationManually({
+        reservationId: "reservation-1",
+        userId: "user-1",
+        checkIn: "2099-02-05",
+        checkOut: "2099-02-08",
+        reason: "Hóspede pediu mais uma noite",
+      })
+    ).rejects.toBeInstanceOf(ConflictError);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("depois de extrato pago, remarcação só de data mantém a transação intacta no extrato", async () => {
+    mockReservation({
+      paymentTransaction: {
+        status: "paid",
+        grossAmountCents: 60000,
+        platformFeeBasisPoints: 1000,
+        payoutId: "payout-1",
+        payout: { status: "paid" },
+      },
+    });
+    const tx = mockRescheduleTransaction();
+
+    await expect(
+      rescheduleReservationManually({
+        reservationId: "reservation-1",
+        userId: "user-1",
+        checkIn: "2099-02-05",
+        checkOut: "2099-02-07",
+        reason: "Hóspede solicitou novas datas",
+      })
+    ).resolves.toEqual({ status: "rescheduled" });
+
+    expect(tx.reservation.updateMany).toHaveBeenCalled();
+    expect(tx.paymentTransaction.updateMany).not.toHaveBeenCalled();
   });
 
   it("impede remarcacao por admin sem permissao", async () => {
