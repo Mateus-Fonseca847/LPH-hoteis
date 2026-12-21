@@ -349,15 +349,51 @@ antes de entender o erro.
 
 ### 4. Etapa (c): a migration do P2c
 
-O P2c chega num PR separado, depois do merge de P2b, C1a e C1b. O passo a
-passo dele fica nesta seção quando o PR for mergeado. Até lá, a coluna
-continua com o `DEFAULT 1000`, e isso não atrapalha o código novo, que sempre
-informa a taxa.
+A migration `20261221120000_taxa_da_transacao_sem_padrao` tira o
+`DEFAULT 1000` de `PaymentTransaction.platformFeeBasisPoints`. A partir dela,
+o banco não completa mais a taxa, e o código antigo, que não a informa,
+deixaria de criar transações.
+
+**O P2c só roda em produção depois que o código de P2a, P2b e C1 estiver no
+ar e criando reservas normalmente.** Antes de começar:
+
+1. Confira na Vercel que o deploy de produção em uso inclui os PRs de P2a,
+   P2b, C1a e C1b.
+2. Confira que reservas novas foram criadas depois desse deploy. Esta
+   consulta, no SQL Editor do Neon, mostra só números:
+
+   ```sql
+   SELECT
+     count(*) AS reservas_com_politica,
+     max("createdAt") AS ultima_reserva_com_politica
+   FROM "Reservation"
+   WHERE "cancellationPolicyVersion" IS NOT NULL;
+   ```
+
+   `cancellationPolicyVersion` só é preenchida pelo código novo. Se a
+   contagem for zero, o código novo ainda não criou nenhuma reserva: pare e
+   espere. Faça uma reserva de teste se precisar.
+
+Depois, rode a migration com o procedimento do item 2, primeiro no Preview e
+depois em produção, a partir da branch `staging` atualizada. No
+`npx prisma migrate status`, a única pendente deve ser
+`20261221120000_taxa_da_transacao_sem_padrao`. Por fim, crie uma reserva de
+teste no Preview e confira que ela é gravada normalmente.
 
 ## Rollback
 
 - **Código:** antes do P2c, reverter o código de P2a, P2b ou C1 é seguro. O
   código antigo volta a criar transações, que recebem a taxa padrão do banco.
+- **Depois do P2c,** antes de voltar a um código anterior ao P2a, restaure o
+  padrão:
+
+  ```sql
+  ALTER TABLE "PaymentTransaction" ALTER COLUMN "platformFeeBasisPoints" SET DEFAULT 1000;
+  ```
+
+  Reverter só o código de P2b ou C1 não exige isso, porque o código do P2a
+  já informa a taxa.
+
 - **Migration:** não precisa ser desfeita. As colunas novas não atrapalham o
   código antigo, e nenhum dado existente foi alterado.
 
