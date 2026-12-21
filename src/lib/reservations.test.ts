@@ -125,3 +125,45 @@ describe("sendGuestReservationEmail", () => {
     expect(email.html).not.toContain("Visa");
   });
 });
+
+describe("política de cancelamento nos e-mails", () => {
+  const POLICY_LINES = [
+    "Política de cancelamento (versão lph-2026-12)",
+    "6 dias ou mais antes do check-in: 100%",
+    "4 ou 5 dias antes: 75%",
+    "1 a 3 dias antes: 50%",
+    "No dia do check-in ou depois, ou se você não comparecer: Sem devolução",
+    "Os dias são contados no horário de Brasília.",
+  ];
+  const inputWithPolicy = {
+    ...input,
+    cancellationPolicyVersion: "lph-2026-12",
+    rateRefundableAtBooking: false,
+  };
+
+  beforeEach(() => {
+    vi.mocked(sendTransactionalEmail).mockReset();
+  });
+
+  it.each([
+    ["hóspede", sendGuestReservationEmail],
+    ["hotel", sendHotelReservationEmail],
+  ])("o e-mail ao %s mostra a política e a versão", async (_label, send) => {
+    await send(inputWithPolicy);
+
+    const email = getSentEmail();
+
+    for (const line of POLICY_LINES) {
+      expect(email.text, line).toContain(line);
+      expect(email.html, line).toContain(line);
+    }
+    // Na versão lph-2026-12 a tarifa não reembolsável segue a tabela, sem aviso próprio.
+    expect(email.text).not.toContain("Tarifa não reembolsável");
+  });
+
+  it("reserva sem versão (anterior à política) não mostra política", async () => {
+    await sendGuestReservationEmail(input);
+
+    expect(getSentEmail().text).not.toContain("Política de cancelamento");
+  });
+});

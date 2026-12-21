@@ -251,4 +251,38 @@ describeDatabase("Prisma migrations against PostgreSQL", () => {
   ])("enforces %s", async (constraintName, sql) => {
     await expect(prisma.$executeRawUnsafe(sql)).rejects.toThrow(constraintName);
   });
+
+  it("records the cancellation policy on Reservation", async () => {
+    const rows = await prisma.$queryRaw<
+      Array<{
+        column_name: string;
+        data_type: string;
+        is_nullable: string;
+        column_default: string | null;
+      }>
+    >`
+      SELECT column_name, data_type, is_nullable, column_default
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'Reservation'
+        AND column_name IN ('cancellationPolicyVersion', 'rateRefundableAtBooking')
+      ORDER BY column_name
+    `;
+
+    // Nulas e sem padrão: as reservas antigas ficam "anteriores à política".
+    expect(rows).toEqual([
+      {
+        column_name: "cancellationPolicyVersion",
+        data_type: "text",
+        is_nullable: "YES",
+        column_default: null,
+      },
+      {
+        column_name: "rateRefundableAtBooking",
+        data_type: "boolean",
+        is_nullable: "YES",
+        column_default: null,
+      },
+    ]);
+  });
 });

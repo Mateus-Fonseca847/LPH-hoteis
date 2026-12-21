@@ -1,3 +1,4 @@
+import { buildCancellationPolicyLines } from "@/lib/cancellation-policy";
 import { sendTransactionalEmail } from "@/lib/email";
 import { ValidationError } from "@/lib/errors/app-error";
 import { formatPriceInBRL } from "@/lib/stay-query";
@@ -19,6 +20,9 @@ export type ReservationEmailInput = {
   nightlyPriceCents: number;
   totalPriceCents: number;
   reservationId: string;
+  /** Sem versão (reserva anterior à política), o e-mail não mostra a política. */
+  cancellationPolicyVersion?: string | null;
+  rateRefundableAtBooking?: boolean | null;
 };
 
 const HOTEL_PAYMENT_NOTE =
@@ -62,7 +66,32 @@ function buildReservationEmailLines(input: ReservationEmailInput) {
     `Viajantes: ${input.adults} adulto(s) e ${input.children} criança(s)`,
     `Valor por noite: ${formatPriceInBRL(input.nightlyPriceCents)}`,
     `Valor total: ${formatPriceInBRL(input.totalPriceCents)}`,
+    ...withLeadingBlankLine(getCancellationPolicyLines(input)),
   ];
+}
+
+function getCancellationPolicyLines(input: ReservationEmailInput) {
+  return buildCancellationPolicyLines(
+    input.cancellationPolicyVersion,
+    input.rateRefundableAtBooking
+  );
+}
+
+function withLeadingBlankLine(lines: string[]) {
+  return lines.length ? ["", ...lines] : [];
+}
+
+function buildCancellationPolicyHtml(input: ReservationEmailInput) {
+  const [heading, ...lines] = getCancellationPolicyLines(input);
+
+  if (!heading) {
+    return "";
+  }
+
+  return `
+    <h3>${escapeHtml(heading)}</h3>
+    ${lines.map((line) => `<p>${escapeHtml(line)}</p>`).join("")}
+  `;
 }
 
 function buildReservationEmailHtml(input: ReservationEmailInput, intro: string) {
@@ -96,6 +125,7 @@ function buildReservationEmailHtml(input: ReservationEmailInput, intro: string) 
         )
         .join("")}
     </table>
+    ${buildCancellationPolicyHtml(input)}
   `;
 }
 
