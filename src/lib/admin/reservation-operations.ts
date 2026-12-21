@@ -91,7 +91,15 @@ async function getReservationForOperation(reservationId: string) {
     include: {
       hotel: true,
       room: true,
-      paymentTransaction: true,
+      paymentTransaction: {
+        include: {
+          payout: {
+            select: {
+              status: true,
+            },
+          },
+        },
+      },
     },
   });
 
@@ -503,6 +511,17 @@ export async function rescheduleReservationManually(input: RescheduleReservation
   }
 
   const nextTotalPriceCents = reservation.nightlyPriceCents * nights;
+  // A transação que já entrou em um extrato (pendente ou pago) não muda de valor: o extrato
+  // ficaria errado. Remarcar só a data é permitido e a transação continua no mesmo extrato.
+  const payoutStatus = reservation.paymentTransaction?.payout?.status;
+  const isInPayout = payoutStatus === "pending" || payoutStatus === "paid";
+
+  if (isInPayout && nextTotalPriceCents !== reservation.paymentTransaction?.grossAmountCents) {
+    throw new ConflictError(
+      "A transação desta reserva já entrou em um extrato de repasse; a remarcação não pode mudar o valor."
+    );
+  }
+
   const amounts = calculatePaymentTransactionAmounts(
     nextTotalPriceCents,
     await resolvePaymentTransactionFeeBasisPoints(
@@ -609,15 +628,17 @@ export async function rescheduleReservationManually(input: RescheduleReservation
       throw new ConflictError("Reserva não pode ser remarcada neste estado.");
     }
 
-    await transaction.paymentTransaction.updateMany({
-      where: {
-        reservationId: reservation.id,
-      },
-      data: {
-        ...amounts,
-        ...getPaymentTransactionUpdateTestFlag(),
-      },
-    });
+    if (!isInPayout) {
+      await transaction.paymentTransaction.updateMany({
+        where: {
+          reservationId: reservation.id,
+        },
+        data: {
+          ...amounts,
+          ...getPaymentTransactionUpdateTestFlag(),
+        },
+      });
+    }
 
     await transaction.reservationOperationLog.create({
       data: {

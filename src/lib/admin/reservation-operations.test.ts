@@ -532,7 +532,7 @@ describe("reservation admin operations", () => {
     ).rejects.toBeInstanceOf(ConflictError);
   });
 
-  it("remarcação recalcula a transação com a taxa gravada nela", async () => {
+  it("remarcação antes do extrato recalcula a transação com a taxa gravada nela", async () => {
     // A transação foi criada com 12,5%; o hotel passou a cobrar 10% depois.
     vi.mocked(prisma.hotelPaymentSettings.findUnique).mockResolvedValue({
       platformFeeBasisPoints: 1000,
@@ -542,6 +542,8 @@ describe("reservation admin operations", () => {
         status: "paid",
         grossAmountCents: 60000,
         platformFeeBasisPoints: 1250,
+        payoutId: null,
+        payout: null,
       },
     });
     const tx = mockRescheduleTransaction({ holdCount: 3 });
@@ -565,6 +567,55 @@ describe("reservation admin operations", () => {
         hotelNetAmountCents: 78750,
       }),
     });
+  });
+
+  it("depois de extrato pago, remarcação que muda o valor é recusada", async () => {
+    mockReservation({
+      paymentTransaction: {
+        status: "paid",
+        grossAmountCents: 60000,
+        platformFeeBasisPoints: 1000,
+        payoutId: "payout-1",
+        payout: { status: "paid" },
+      },
+    });
+
+    await expect(
+      rescheduleReservationManually({
+        reservationId: "reservation-1",
+        userId: "user-1",
+        checkIn: "2099-02-05",
+        checkOut: "2099-02-08",
+        reason: "Hóspede pediu mais uma noite",
+      })
+    ).rejects.toBeInstanceOf(ConflictError);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("depois de extrato pago, remarcação só de data mantém a transação intacta no extrato", async () => {
+    mockReservation({
+      paymentTransaction: {
+        status: "paid",
+        grossAmountCents: 60000,
+        platformFeeBasisPoints: 1000,
+        payoutId: "payout-1",
+        payout: { status: "paid" },
+      },
+    });
+    const tx = mockRescheduleTransaction();
+
+    await expect(
+      rescheduleReservationManually({
+        reservationId: "reservation-1",
+        userId: "user-1",
+        checkIn: "2099-02-05",
+        checkOut: "2099-02-07",
+        reason: "Hóspede solicitou novas datas",
+      })
+    ).resolves.toEqual({ status: "rescheduled" });
+
+    expect(tx.reservation.updateMany).toHaveBeenCalled();
+    expect(tx.paymentTransaction.updateMany).not.toHaveBeenCalled();
   });
 
   it("impede remarcacao por admin sem permissao", async () => {
