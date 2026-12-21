@@ -39,6 +39,11 @@ export const CANCELLATION_POLICY_INTRO =
   "Se você cancelar, a devolução do valor pago depende de quantos dias faltam para o check-in:";
 export const CANCELLATION_POLICY_FOOTNOTE =
   "Os dias são contados no horário de Brasília. Esta política vale para todos os hotéis da LPH.";
+export const NON_REFUNDABLE_RATE_WARNING_TITLE = "Atenção: esta tarifa não é reembolsável.";
+export const NON_REFUNDABLE_RATE_WARNING_TEXT =
+  "Se você cancelar, em qualquer prazo, o valor pago não será devolvido.";
+export const NON_REFUNDABLE_RATES_HOTEL_PAGE_NOTE =
+  "Tarifas não reembolsáveis não têm devolução em nenhum prazo. Você vê essa informação antes de enviar a solicitação.";
 export const NON_REFUNDABLE_RATE_EMAIL_LINE =
   "Tarifa não reembolsável: o valor pago não é devolvido em nenhum prazo.";
 
@@ -108,6 +113,53 @@ export function shouldWarnNonRefundableRate(
   rateRefundable: boolean | null | undefined
 ) {
   return policy.honorsNonRefundableRates && rateRefundable === false;
+}
+
+export type CancellationPolicyDisplay = {
+  version: string;
+  heading: string;
+  intro: string;
+  rows: Array<{ key: string; label: string; refundLabel: string }>;
+  footnote: string;
+  /** Aviso destacado da revisão: só quando a versão aplica a regra e a tarifa não reembolsa. */
+  warning: { title: string; text: string } | null;
+  /** Frase extra da página do hotel: só quando a versão aplica a regra. */
+  note: string | null;
+};
+
+/** Conteúdo exibido ao hóspede na revisão da reserva ou na página do hotel. */
+export function getCancellationPolicyDisplay({
+  context,
+  policyVersion = CURRENT_CANCELLATION_POLICY_VERSION,
+  rateRefundable,
+  policies = CANCELLATION_POLICIES,
+}: {
+  context: "review" | "hotel-page";
+  policyVersion?: string;
+  rateRefundable?: boolean | null;
+  policies?: CancellationPolicyRegistry;
+}): CancellationPolicyDisplay {
+  const policy = getCancellationPolicy(policyVersion, policies);
+
+  return {
+    version: policy.version,
+    heading: "Política de cancelamento",
+    intro: CANCELLATION_POLICY_INTRO,
+    rows: policy.tiers.map((tier) => ({
+      key: tier.band,
+      label: tier.label,
+      refundLabel: tier.refundLabel,
+    })),
+    footnote: CANCELLATION_POLICY_FOOTNOTE,
+    warning:
+      context === "review" && shouldWarnNonRefundableRate(policy, rateRefundable)
+        ? { title: NON_REFUNDABLE_RATE_WARNING_TITLE, text: NON_REFUNDABLE_RATE_WARNING_TEXT }
+        : null,
+    note:
+      context === "hotel-page" && policy.honorsNonRefundableRates
+        ? NON_REFUNDABLE_RATES_HOTEL_PAGE_NOTE
+        : null,
+  };
 }
 
 export type CancellationRefundInput = {

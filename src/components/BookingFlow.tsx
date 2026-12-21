@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { CancellationPolicySummary } from "@/components/CancellationPolicySummary";
 
 import { RoomImageCarousel } from "@/components/RoomImageCarousel";
 import {
@@ -878,6 +879,11 @@ export function BookingFlow({ hotelSlug, hotelId, hotelName, roomName, rooms }: 
                 o hotel, que entrará em contato com você. O site não pede dados de cartão.
               </p>
             </div>
+
+            <CancellationPolicySummary
+              context="review"
+              rateRefundable={selectedPriceEstimate?.refundable ?? true}
+            />
 
             {reservationError ? (
               <p className="availability-reservation-error" role="alert">

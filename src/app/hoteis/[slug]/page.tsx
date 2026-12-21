@@ -1,3 +1,5 @@
+import { CancellationPolicySummary } from "@/components/CancellationPolicySummary";
+import { getCancellationPolicy } from "@/lib/cancellation-policy";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
@@ -125,27 +127,30 @@ function buildFaq(hotel: Awaited<ReturnType<typeof getHotelPageData>>) {
     return [];
   }
 
-  const cancelPolicy =
-    hotel.policies.find(
-      (policy) => /cancel/i.test(policy.title) || /cancel/i.test(policy.description)
-    ) ?? hotel.policies[0];
-
   return [
     {
       question: "Quais são os horários da hospedagem?",
       answer: `O check-in acontece a partir de ${hotel.checkInTime} e o check-out vai até ${hotel.checkOutTime}.`,
     },
     {
-      question: "Como funciona a política principal da reserva?",
-      answer: cancelPolicy
-        ? `${cancelPolicy.title}: ${cancelPolicy.description}`
-        : "As condições da reserva são informadas no momento da consulta de disponibilidade.",
+      question: "Como funciona a política de cancelamento?",
+      answer: getCancellationPolicy().summary,
     },
     {
       question: "Como tirar dúvidas antes de reservar?",
       answer: `Antes de reservar, fale com a LPH pelo WhatsApp ou envie um e-mail para ${hotel.email}.`,
     },
   ];
+}
+
+/**
+ * Políticas do hotel exibidas na página. As de cancelamento ficam de fora: vale a política
+ * única da LPH, mostrada na seção própria. O texto continua no banco.
+ */
+function getDisplayedHotelPolicies(
+  hotel: NonNullable<Awaited<ReturnType<typeof getHotelPageData>>>
+) {
+  return hotel.policies.filter((policy) => !/cancel/i.test(policy.title));
 }
 
 function findPolicyText(
@@ -157,7 +162,7 @@ function findPolicyText(
     return fallback;
   }
 
-  const matched = hotel.policies.find((policy) =>
+  const matched = getDisplayedHotelPolicies(hotel).find((policy) =>
     patterns.some((pattern) => pattern.test(policy.title) || pattern.test(policy.description))
   );
 
@@ -169,11 +174,13 @@ function buildPolicySections(hotel: Awaited<ReturnType<typeof getHotelPageData>>
     return [];
   }
 
+  const displayedPolicies = getDisplayedHotelPolicies(hotel);
+
   return [
     {
       title: "Políticas da propriedade",
-      description: hotel.policies[0]
-        ? `${hotel.policies[0].title}: ${hotel.policies[0].description}`
+      description: displayedPolicies[0]
+        ? `${displayedPolicies[0].title}: ${displayedPolicies[0].description}`
         : "As condições gerais da hospedagem são apresentadas durante a consulta de disponibilidade.",
     },
     {
@@ -217,8 +224,8 @@ function buildPolicySections(hotel: Awaited<ReturnType<typeof getHotelPageData>>
     {
       title: "Outras informações",
       description:
-        hotel.policies.length > 1
-          ? hotel.policies
+        displayedPolicies.length > 1
+          ? displayedPolicies
               .slice(1, 3)
               .map((policy) => `${policy.title}: ${policy.description}`)
               .join(" ")
@@ -623,6 +630,10 @@ export default async function HotelPage({ params, searchParams }: HotelPageProps
               </div>
             )}
           </article>
+        </section>
+
+        <section className="section reveal is-visible hotel-cancellation-policy-section">
+          <CancellationPolicySummary context="hotel-page" />
         </section>
 
         <section className="section reveal is-visible">
