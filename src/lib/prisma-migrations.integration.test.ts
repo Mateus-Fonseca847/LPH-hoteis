@@ -104,12 +104,12 @@ describeDatabase("Prisma migrations against PostgreSQL", () => {
         is_nullable: "YES",
         column_default: null,
       },
-      // Sem padrão: toda transação nova precisa informar a taxa.
+      // O DEFAULT 1000 fica até o P2c, para o código antigo seguir criando transações.
       {
         table_name: "PaymentTransaction",
         column_name: "platformFeeBasisPoints",
         is_nullable: "NO",
-        column_default: null,
+        column_default: "1000",
       },
       {
         table_name: "PaymentTransaction",

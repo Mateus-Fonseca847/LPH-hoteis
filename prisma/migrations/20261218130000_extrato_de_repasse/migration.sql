@@ -1,13 +1,10 @@
--- P2b: extrato de repasse e fim do padrão da taxa por transação.
--- Rode só depois que o código do P2a estiver em produção: a partir daqui o banco não
--- completa mais a taxa, e o código antigo deixaria de criar transações.
+-- P2b: extrato de repasse. Só acréscimos: roda antes do código, junto com P2a e C1a.
+-- O DEFAULT 1000 de "PaymentTransaction"."platformFeeBasisPoints" sai numa migration
+-- separada (P2c), depois que o código novo estiver no ar.
 -- O Prisma 6 não envolve a migration em transação; BEGIN/COMMIT deixam tudo ou nada.
 BEGIN;
 
 CREATE TYPE "HotelPayoutStatus" AS ENUM ('pending', 'paid', 'cancelled');
-
--- Toda transação nova precisa informar a taxa (as existentes já têm valor).
-ALTER TABLE "PaymentTransaction" ALTER COLUMN "platformFeeBasisPoints" DROP DEFAULT;
 
 ALTER TABLE "PaymentTransaction" ADD COLUMN "payoutId" TEXT;
 
