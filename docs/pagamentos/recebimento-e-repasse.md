@@ -190,18 +190,33 @@ pela conta da LPH. Em produção o campo não é mexido: nada é marcado e nada 
 desmarcado. Transações de teste nunca entram em extrato, e o painel financeiro
 já mostra um aviso quando existem.
 
-## Ordem de deploy do P2a
+## Ordem de deploy em produção
 
-A migration do P2a só acrescenta colunas e valores, então ela roda em produção
-**antes** do deploy do código:
+P2a, P2b e C1 (a política de cancelamento) vão para produção juntos, em três
+etapas:
 
-- **O código antigo continua funcionando.** Ele ignora as colunas novas e,
-  ao criar uma transação, recebe do banco a taxa padrão de 1000. Por isso
-  essa coluna mantém o `DEFAULT 1000` até o código do P2a estar no ar.
-- **O código novo não roda sem a migration.** Ele grava colunas que só passam
-  a existir com ela.
+| Etapa | O que roda                              | Migrations                                                                                                                       |
+| ----- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| (a)   | Migrations de P2a, P2b e C1a            | `20261218120000_comissao_por_hotel_e_reembolso`, `20261218130000_extrato_de_repasse` e `20261218150000_politica_de_cancelamento` |
+| (b)   | Deploy do código de P2a, P2b, C1a e C1b | nenhuma                                                                                                                          |
+| (c)   | Migration do P2c                        | a que tira o `DEFAULT 1000` de `PaymentTransaction.platformFeeBasisPoints`                                                       |
 
-O build da Vercel não roda migrations. Você roda à mão, nesta ordem.
+Por que nessa ordem:
+
+- **As migrations da etapa (a) só acrescentam.** O código antigo continua
+  funcionando: ele ignora as colunas e tabelas novas e, ao criar uma
+  transação, recebe do banco a taxa padrão de 1000.
+- **O código novo não roda sem elas.** Ele grava colunas que só passam a
+  existir com essas migrations.
+- **O P2c é a única mudança que quebraria o código antigo.** Sem o
+  `DEFAULT 1000`, o banco deixa de completar a taxa, e o código antigo, que
+  não a informa, deixaria de criar transações. Por isso o P2c é um PR
+  separado e **só roda em produção depois que o código de P2a, P2b e C1
+  estiver no ar e criando reservas normalmente**.
+
+O build da Vercel não roda migrations. Você roda à mão, como descrito abaixo.
+O procedimento do C1a é o mesmo e está em
+[política de cancelamento](../produto/politica-de-cancelamento.md).
 
 ### 1. Contagens antes de começar
 
@@ -231,16 +246,29 @@ FROM "HotelPaymentSettings";
 
 Anote os números. Eles não impedem a migration.
 
-### 2. Ensaio no Preview (Neon, projeto `lph-preview`)
+### 2. Etapa (a) no Preview (Neon, projeto `lph-preview`)
 
-1. Abra o PowerShell numa cópia do repositório com a migration nova (a branch
-   `staging` atualizada) e instale as dependências:
+1. Abra o PowerShell numa cópia do repositório com as migrations da etapa (a)
+   (a branch `staging` atualizada) e instale as dependências:
 
    ```powershell
    git switch staging
    git pull --ff-only
    npm ci
    ```
+
+   O `npx prisma migrate deploy` aplica **todas** as migrations pendentes da
+   cópia. Se o P2c já tiver sido mergeado em `staging`, a migration dele
+   rodaria junto, antes do código novo. Nesse caso, use o commit de antes do
+   P2c:
+
+   ```powershell
+   git log --oneline -- prisma/migrations
+   git switch --detach <commit anterior ao do P2c>
+   npm ci
+   ```
+
+   Depois da etapa, volte com `git switch staging`.
 
 2. No console do Neon, abra o projeto **lph-preview**, clique em **Connect**
    e copie a string de conexão **direta**, sem _pooling_. O host não pode ter
@@ -270,11 +298,14 @@ Anote os números. Eles não impedem a migration.
    npx prisma migrate status
    ```
 
-   A única migration pendente deve ser
-   `20261218120000_comissao_por_hotel_e_reembolso`. Se aparecer outra, pare e
-   descubra o motivo.
+   As pendentes devem ser exatamente estas três, nesta ordem:
+   `20261218120000_comissao_por_hotel_e_reembolso`,
+   `20261218130000_extrato_de_repasse` e
+   `20261218150000_politica_de_cancelamento`. A migration do P2c **não pode**
+   aparecer: se aparecer, a cópia do repositório está à frente do esperado.
+   Pare e descubra o motivo.
 
-6. Aplique a migration:
+6. Aplique as migrations:
 
    ```powershell
    npx prisma migrate deploy
@@ -287,9 +318,10 @@ Anote os números. Eles não impedem a migration.
    ```
 
 8. Confira que o Preview atual, ainda com o código antigo, cria uma reserva de
-   teste normalmente. Depois faça o deploy do P2a no Preview e repita.
+   teste normalmente. Depois faça o deploy do código (etapa b) no Preview e
+   repita.
 
-### 3. Produção
+### 3. Etapa (a) em produção
 
 1. Rode as contagens do item 1 no projeto de **produção**. Se a primeira não
    der zero, pare.
@@ -307,31 +339,25 @@ Anote os números. Eles não impedem a migration.
    Confira o host com atenção redobrada **antes** de rodar
    `npx prisma migrate deploy`. Em seguida rode `Remove-Item Env:DATABASE_URL`.
 
-3. Só depois da migration, promova o código do P2a para produção.
+3. Só depois das migrations, promova para produção o código de P2a, P2b, C1a
+   e C1b (etapa b).
 
-A migration roda dentro de uma transação (`BEGIN`/`COMMIT` no próprio
-arquivo): ou tudo é aplicado, ou nada muda. Se der erro, o Prisma marca a
-migration como falha. Não tente de novo antes de entender o erro.
+Cada migration com mais de um comando roda dentro de uma transação
+(`BEGIN`/`COMMIT` no próprio arquivo): ou tudo é aplicado, ou nada muda. Se
+der erro, o Prisma marca a migration como falha e para. Não tente de novo
+antes de entender o erro.
 
-### 4. Depois, o P2b
+### 4. Etapa (c): a migration do P2c
 
-A migration do P2b, `20261218130000_extrato_de_repasse`, cria as tabelas do
-extrato e tira o `DEFAULT 1000` de `PaymentTransaction.platformFeeBasisPoints`.
-Sem esse padrão, o banco deixa de completar a taxa: o código antigo, que não a
-informa, deixaria de criar transações. Por isso a ordem é:
-
-1. Confira que o código do P2a está em produção. O deploy atual na Vercel
-   precisa incluir o PR do P2a.
-2. Rode a migration do P2b, com o mesmo procedimento do item 2 (primeiro no
-   Preview) e do item 3. No `npx prisma migrate status`, a única pendente deve
-   ser `20261218130000_extrato_de_repasse`.
-3. Faça o deploy do código do P2b. O código do P2a continua funcionando
-   depois da migration, porque já informa a taxa em toda transação.
+O P2c chega num PR separado, depois do merge de P2b, C1a e C1b. O passo a
+passo dele fica nesta seção quando o PR for mergeado. Até lá, a coluna
+continua com o `DEFAULT 1000`, e isso não atrapalha o código novo, que sempre
+informa a taxa.
 
 ## Rollback
 
-- **Código:** reverter o PR do P2a é seguro. O código antigo volta a criar
-  transações, que recebem a taxa padrão do banco.
+- **Código:** antes do P2c, reverter o código de P2a, P2b ou C1 é seguro. O
+  código antigo volta a criar transações, que recebem a taxa padrão do banco.
 - **Migration:** não precisa ser desfeita. As colunas novas não atrapalham o
   código antigo, e nenhum dado existente foi alterado.
 
